@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <group android:id="@+id/group_navigation" android:checkableBehavior="single">
+        <item
+            android:id="@+id/drawer_earnings"
+            android:icon="@drawable/ic_dashboard"
+            android:title="Earnings Dashboard" />
+        <item
+            android:id="@+id/drawer_heatmap"
+            android:icon="@drawable/ic_pin"
+            android:title="Demand Heatmap" />
+        <item
+            android:id="@+id/drawer_history"
+            android:icon="@drawable/ic_history_bars"
+            android:title="Daily History" />
+    </group>
+
+    <item android:title="Rider Tools">
+        <menu>
+            <item
+                android:id="@+id/drawer_bubble"
+                android:icon="@drawable/ic_my_location"
+                android:title="Floating Bubble (On / Off)" />
+            <item
+                android:id="@+id/drawer_wallet"
+                android:icon="@drawable/ic_dashboard"
+                android:title="Rider Wallet &amp; Top-Up" />
+            <item
+                android:id="@+id/drawer_shift"
+                android:icon="@drawable/ic_history_bars"
+                android:title="Shift Timer (Start / Stop)" />
+            <item
+                android:id="@+id/drawer_quick_calc"
+                android:icon="@drawable/ic_tune"
+                android:title="Quick Earnings Calculator" />
+            <item
+                android:id="@+id/drawer_rates"
+                android:icon="@drawable/ic_share"
+                android:title="Rates, Goal &amp; Backup" />
+        </menu>
+    </item>
+
+    <item android:title="Settings &amp; App Updates">
+        <menu>
+            <item
+                android:id="@+id/drawer_feature_settings"
+                android:icon="@drawable/ic_tune"
+                android:title="Feature Options &amp; Settings" />
+            <item
+                android:id="@+id/drawer_updates"
+                android:icon="@drawable/ic_updates"
+                android:title="Updates (Added / Updated / Removed)" />
+        </menu>
+    </item>
+
+</menu>

@@ -25,14 +25,19 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.GravityCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.fancyskippers.riderapp.data.ChangelogProvider;
+import com.fancyskippers.riderapp.data.ChangelogProvider.ChangeType;
 import com.fancyskippers.riderapp.data.HotspotDataProvider;
 import com.fancyskippers.riderapp.data.HotspotDataProvider.TimeWindow;
 import com.fancyskippers.riderapp.data.RiderRepository;
@@ -42,6 +47,7 @@ import com.fancyskippers.riderapp.model.HotspotZone;
 import com.fancyskippers.riderapp.model.RideEntry;
 import com.fancyskippers.riderapp.service.FloatingBubbleService;
 import com.fancyskippers.riderapp.ui.ActivityAdapter;
+import com.fancyskippers.riderapp.ui.ChangelogAdapter;
 import com.fancyskippers.riderapp.ui.HeatmapOverlay;
 import com.fancyskippers.riderapp.ui.HistoryAdapter;
 import com.fancyskippers.riderapp.ui.HotspotCardAdapter;
@@ -53,6 +59,7 @@ import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.navigation.NavigationView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.android.material.textfield.TextInputEditText;
@@ -90,9 +97,12 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     private HotspotCardAdapter hotspotCardAdapter;
     private final ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor();
 
+    private DrawerLayout drawerLayout;
+    private NavigationView navigationView;
     private View dashboardContainer;
     private View heatmapContainer;
     private View historyContainer;
+    private View btnQuickCalc;
 
     private TextView headerDateText;
     private TextView btnSettings;
@@ -297,9 +307,12 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     }
 
     private void bindViews() {
+        drawerLayout = findViewById(R.id.drawerLayout);
+        navigationView = findViewById(R.id.navigationView);
         dashboardContainer = findViewById(R.id.dashboardContainer);
         heatmapContainer = findViewById(R.id.heatmapContainer);
         historyContainer = findViewById(R.id.historyContainer);
+        btnQuickCalc = findViewById(R.id.btnQuickCalc);
 
         headerDateText = findViewById(R.id.headerDateText);
         btnSettings = findViewById(R.id.btnSettings);
@@ -351,15 +364,31 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     }
 
     private void setupActions() {
+        findViewById(R.id.btnOpenDrawer).setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
+        findViewById(R.id.btnWhatsNew).setOnClickListener(v -> showChangelogDialog(ChangeType.ALL));
         findViewById(R.id.btnAddRide).setOnClickListener(v -> showRideDialog(null));
         findViewById(R.id.btnAddExpense).setOnClickListener(v -> showExpenseDialog(null));
-        findViewById(R.id.btnQuickCalc).setOnClickListener(v -> showQuickCalcDialog());
+        btnQuickCalc.setOnClickListener(v -> showQuickCalcDialog());
         btnSettings.setOnClickListener(v -> showSettingsDialog());
         btnShiftToggle.setOnClickListener(v -> toggleShiftFromDashboard());
         btnWalletStatus.setOnClickListener(v -> showWalletDialog());
         findViewById(R.id.btnShare).setOnClickListener(v -> shareDailySummary());
         btnToggleBubble.setOnClickListener(v -> toggleFloatingBubble());
         btnClearToday.setOnClickListener(v -> confirmClearToday());
+
+        setupSidebarNavigation();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START);
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
 
         findViewById(R.id.btnMyLocation).setOnClickListener(v -> handleMyLocationClick());
         findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog(null, null));
@@ -542,15 +571,97 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     }
 
     private void refreshUi() {
+        applyFeatureSettings();
         refreshDashboard();
         refreshTodayList();
         refreshHistory();
         updateBubbleButtonState();
+        updateDrawerHeaderStats();
         if (activeNavId == R.id.nav_heatmap) {
             renderHeatmap();
             updateGpsBanner();
         }
         syncBubbleIfRunning();
+    }
+
+    private void setupSidebarNavigation() {
+        if (navigationView == null) {
+            return;
+        }
+        navigationView.setCheckedItem(R.id.drawer_earnings);
+        navigationView.setNavigationItemSelectedListener(item -> {
+            int id = item.getItemId();
+            drawerLayout.closeDrawer(GravityCompat.START);
+
+            if (id == R.id.drawer_earnings) {
+                bottomNavigation.setSelectedItemId(R.id.nav_dashboard);
+            } else if (id == R.id.drawer_heatmap) {
+                if (!repository.isHeatmapFeatureEnabled()) {
+                    Toast.makeText(this, "Heatmap is disabled in Feature Options.", Toast.LENGTH_SHORT).show();
+                } else {
+                    bottomNavigation.setSelectedItemId(R.id.nav_heatmap);
+                }
+            } else if (id == R.id.drawer_history) {
+                bottomNavigation.setSelectedItemId(R.id.nav_history);
+            } else if (id == R.id.drawer_bubble) {
+                toggleFloatingBubble();
+            } else if (id == R.id.drawer_wallet) {
+                showWalletDialog();
+            } else if (id == R.id.drawer_shift) {
+                toggleShiftFromDashboard();
+            } else if (id == R.id.drawer_quick_calc) {
+                showQuickCalcDialog();
+            } else if (id == R.id.drawer_rates) {
+                showSettingsDialog();
+            } else if (id == R.id.drawer_feature_settings) {
+                showFeatureSettingsDialog();
+            } else if (id == R.id.drawer_updates) {
+                showChangelogDialog(ChangeType.ALL);
+            }
+            return true;
+        });
+    }
+
+    private void applyFeatureSettings() {
+        boolean bubbleEnabled = repository.isBubbleFeatureEnabled();
+        boolean heatmapEnabled = repository.isHeatmapFeatureEnabled();
+        boolean shiftEnabled = repository.isShiftTimerFeatureEnabled();
+        boolean quickCalcEnabled = repository.isQuickCalcFeatureEnabled();
+
+        btnToggleBubble.setVisibility(bubbleEnabled ? View.VISIBLE : View.GONE);
+        if (!bubbleEnabled && FloatingBubbleService.isRunning()) {
+            Intent stopIntent = new Intent(this, FloatingBubbleService.class);
+            stopIntent.setAction(FloatingBubbleService.ACTION_STOP);
+            startService(stopIntent);
+        }
+
+        bottomNavigation.getMenu().findItem(R.id.nav_heatmap).setVisible(heatmapEnabled);
+        if (!heatmapEnabled && activeNavId == R.id.nav_heatmap) {
+            bottomNavigation.setSelectedItemId(R.id.nav_dashboard);
+        }
+
+        btnShiftToggle.setVisibility(shiftEnabled ? View.VISIBLE : View.GONE);
+        btnQuickCalc.setVisibility(quickCalcEnabled ? View.VISIBLE : View.GONE);
+
+        if (navigationView != null) {
+            navigationView.getMenu().findItem(R.id.drawer_bubble).setVisible(bubbleEnabled);
+            navigationView.getMenu().findItem(R.id.drawer_heatmap).setVisible(heatmapEnabled);
+            navigationView.getMenu().findItem(R.id.drawer_shift).setVisible(shiftEnabled);
+            navigationView.getMenu().findItem(R.id.drawer_quick_calc).setVisible(quickCalcEnabled);
+        }
+    }
+
+    private void updateDrawerHeaderStats() {
+        if (navigationView == null || navigationView.getHeaderCount() == 0) {
+            return;
+        }
+        View header = navigationView.getHeaderView(0);
+        TextView quickStats = header.findViewById(R.id.drawerQuickStats);
+        if (quickStats != null) {
+            DailySummary summary = repository.calculateSummary(CurrencyFormatter.todayDateKey());
+            String trips = summary.getRideCount() == 1 ? "1 trip" : summary.getRideCount() + " trips";
+            quickStats.setText("Today Net: " + CurrencyFormatter.formatPeso(summary.getNetProfit()) + " • " + trips);
+        }
     }
 
     private void refreshDashboard() {
@@ -606,7 +717,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
 
         if (repository.isWalletEnabled()) {
             double balance = repository.getWalletBalance();
-            boolean low = balance < RiderRepository.LOW_WALLET_THRESHOLD;
+            boolean low = balance < repository.getLowWalletThreshold();
             btnWalletStatus.setText(
                     (low ? "LOW Wallet: " : "Wallet: ") + CurrencyFormatter.formatPeso(balance)
             );
@@ -1146,7 +1257,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             );
             tagHeatmapBox.setVisibility(View.GONE);
         } else {
-            tagHeatmapBox.setChecked(hasLocationPermission());
+            tagHeatmapBox.setChecked(hasLocationPermission() && repository.isAutoTagHeatmapEnabled());
         }
 
         bindAmountPreset(dialogView.findViewById(R.id.chipFare60), inputGross, "60");
@@ -1370,6 +1481,91 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         });
 
         dialog.show();
+    }
+
+    private void showFeatureSettingsDialog() {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_feature_settings, null);
+        SwitchMaterial switchBubble = dialogView.findViewById(R.id.switchFeatBubble);
+        SwitchMaterial switchHeatmap = dialogView.findViewById(R.id.switchFeatHeatmap);
+        SwitchMaterial switchAutoTag = dialogView.findViewById(R.id.switchFeatAutoTag);
+        SwitchMaterial switchWallet = dialogView.findViewById(R.id.switchFeatWallet);
+        SwitchMaterial switchShift = dialogView.findViewById(R.id.switchFeatShift);
+        SwitchMaterial switchQuickCalc = dialogView.findViewById(R.id.switchFeatQuickCalc);
+
+        TextInputEditText lowWalletInput = dialogView.findViewById(R.id.inputLowWalletThreshold);
+        TextInputEditText quickFuelInput = dialogView.findViewById(R.id.inputQuickFuelAmount);
+        TextInputEditText defaultFareInput = dialogView.findViewById(R.id.inputDefaultBubbleFare);
+
+        switchBubble.setChecked(repository.isBubbleFeatureEnabled());
+        switchHeatmap.setChecked(repository.isHeatmapFeatureEnabled());
+        switchAutoTag.setChecked(repository.isAutoTagHeatmapEnabled());
+        switchWallet.setChecked(repository.isWalletEnabled());
+        switchShift.setChecked(repository.isShiftTimerFeatureEnabled());
+        switchQuickCalc.setChecked(repository.isQuickCalcFeatureEnabled());
+
+        lowWalletInput.setText(String.format(Locale.US, "%.0f", repository.getLowWalletThreshold()));
+        quickFuelInput.setText(String.format(Locale.US, "%.0f", repository.getQuickFuelAmount()));
+        defaultFareInput.setText(String.valueOf(repository.getDefaultBubbleFare()));
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Feature Options & Settings")
+                .setView(dialogView)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save Options", (d, w) -> {
+                    repository.setBubbleFeatureEnabled(switchBubble.isChecked());
+                    repository.setHeatmapFeatureEnabled(switchHeatmap.isChecked());
+                    repository.setAutoTagHeatmapEnabled(switchAutoTag.isChecked());
+                    repository.setWalletEnabled(switchWallet.isChecked());
+                    repository.setShiftTimerFeatureEnabled(switchShift.isChecked());
+                    repository.setQuickCalcFeatureEnabled(switchQuickCalc.isChecked());
+
+                    double lowWallet = parseDoubleOrZero(lowWalletInput);
+                    double quickFuel = parseDoubleOrZero(quickFuelInput);
+                    int defaultFare = (int) Math.round(parseDoubleOrZero(defaultFareInput));
+
+                    repository.setLowWalletThreshold(lowWallet);
+                    repository.setQuickFuelAmount(quickFuel > 0 ? quickFuel : RiderRepository.DEFAULT_QUICK_FUEL);
+                    repository.setDefaultBubbleFare(defaultFare >= 20 ? defaultFare : RiderRepository.DEFAULT_BUBBLE_FARE);
+                    refreshUi();
+                    Toast.makeText(this, "Feature settings saved", Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private void showChangelogDialog(ChangeType initialFilter) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_changelog, null);
+        MaterialButton btnAll = dialogView.findViewById(R.id.btnChangelogAll);
+        MaterialButton btnAdded = dialogView.findViewById(R.id.btnChangelogAdded);
+        MaterialButton btnUpdated = dialogView.findViewById(R.id.btnChangelogUpdated);
+        MaterialButton btnRemoved = dialogView.findViewById(R.id.btnChangelogRemoved);
+        RecyclerView changelogRv = dialogView.findViewById(R.id.changelogRecyclerView);
+
+        ChangelogAdapter changelogAdapter = new ChangelogAdapter();
+        changelogRv.setLayoutManager(new LinearLayoutManager(this));
+        changelogRv.setAdapter(changelogAdapter);
+
+        Runnable[] applyFilterRef = new Runnable[1];
+        java.util.function.Consumer<ChangeType> selectFilter = type -> {
+            changelogAdapter.submitData(ChangelogProvider.getEntries(type));
+            btnAll.setAlpha(type == ChangeType.ALL ? 1.0f : 0.55f);
+            btnAdded.setAlpha(type == ChangeType.ADDED ? 1.0f : 0.55f);
+            btnUpdated.setAlpha(type == ChangeType.UPDATED ? 1.0f : 0.55f);
+            btnRemoved.setAlpha(type == ChangeType.REMOVED ? 1.0f : 0.55f);
+        };
+        applyFilterRef[0] = () -> selectFilter.accept(initialFilter);
+
+        btnAll.setOnClickListener(v -> selectFilter.accept(ChangeType.ALL));
+        btnAdded.setOnClickListener(v -> selectFilter.accept(ChangeType.ADDED));
+        btnUpdated.setOnClickListener(v -> selectFilter.accept(ChangeType.UPDATED));
+        btnRemoved.setOnClickListener(v -> selectFilter.accept(ChangeType.REMOVED));
+
+        applyFilterRef[0].run();
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("What's New in Riders Helper")
+                .setView(dialogView)
+                .setPositiveButton("Close", null)
+                .show();
     }
 
     private void writeTextToUri(Uri uri, String content, String successMessage) {

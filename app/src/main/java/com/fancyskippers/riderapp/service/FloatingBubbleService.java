@@ -231,12 +231,15 @@ public class FloatingBubbleService extends Service {
         bindQuickRideButton(R.id.bubbleRide150, 150.0);
         bindQuickRideButton(R.id.bubbleRide200, 200.0);
 
+        customFare = repository.getDefaultBubbleFare();
+
         overlayView.findViewById(R.id.bubbleStepMinus10).setOnClickListener(v -> adjustCustomFare(-10));
         overlayView.findViewById(R.id.bubbleStepPlus10).setOnClickListener(v -> adjustCustomFare(10));
         overlayView.findViewById(R.id.bubbleStepPlus50).setOnClickListener(v -> adjustCustomFare(50));
         overlayView.findViewById(R.id.bubbleLogCustomBtn).setOnClickListener(v -> logQuickRide(customFare));
 
-        overlayView.findViewById(R.id.bubbleFuel100).setOnClickListener(v -> logQuickFuel(100.0));
+        Button fuelBtn = overlayView.findViewById(R.id.bubbleFuel100);
+        fuelBtn.setOnClickListener(v -> logQuickFuel(repository.getQuickFuelAmount()));
         overlayView.findViewById(R.id.bubblePinSpotBtn).setOnClickListener(v -> pinCurrentSpotFromBubble());
         undoBtn.setOnClickListener(v -> undoLastFromBubble());
 
@@ -430,9 +433,17 @@ public class FloatingBubbleService extends Service {
                         + " (" + Math.max(0, pct) + "%)"
         );
 
+        Button fuelBtn = overlayView.findViewById(R.id.bubbleFuel100);
+        if (fuelBtn != null) {
+            fuelBtn.setText(String.format(Locale.US, "-₱%.0f Gas", repository.getQuickFuelAmount()));
+        }
+
+        boolean shiftFeatureEnabled = repository.isShiftTimerFeatureEnabled();
+        shiftBtn.setVisibility(shiftFeatureEnabled ? View.VISIBLE : View.GONE);
+
         StringBuilder sub = new StringBuilder();
         sub.append("Cash pocket: ").append(CurrencyFormatter.formatPeso(summary.getCashInPocket()));
-        if (repository.isShiftActive()) {
+        if (shiftFeatureEnabled && repository.isShiftActive()) {
             long elapsedMs = repository.getShiftElapsedMs();
             double hours = Math.max(elapsedMs / 3_600_000.0, 1.0 / 60.0);
             double hourlyRate = net / hours;
@@ -446,7 +457,7 @@ public class FloatingBubbleService extends Service {
             shiftBtn.setTextColor(ContextCompat.getColor(this, R.color.profit_green_soft));
         }
 
-        if (repository.isWalletEnabled() && repository.getWalletBalance() < RiderRepository.LOW_WALLET_THRESHOLD) {
+        if (repository.isWalletEnabled() && repository.getWalletBalance() < repository.getLowWalletThreshold()) {
             sub.append(" • LOW WALLET!");
         }
         subStatsText.setText(sub.toString());

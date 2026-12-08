@@ -35,10 +35,20 @@ public class RiderRepository {
     private static final String KEY_WALLET_BALANCE = "wallet_balance";
     private static final String KEY_WALLET_ENABLED = "wallet_enabled";
     private static final String KEY_SHIFT_START_MS = "shift_start_ms";
+    private static final String KEY_FEAT_BUBBLE = "feat_bubble";
+    private static final String KEY_FEAT_HEATMAP = "feat_heatmap";
+    private static final String KEY_FEAT_SHIFT_TIMER = "feat_shift_timer";
+    private static final String KEY_FEAT_QUICK_CALC = "feat_quick_calc";
+    private static final String KEY_FEAT_AUTO_TAG_HEATMAP = "feat_auto_tag_heatmap";
+    private static final String KEY_LOW_WALLET_THRESHOLD = "low_wallet_threshold";
+    private static final String KEY_QUICK_FUEL_AMOUNT = "quick_fuel_amount";
+    private static final String KEY_DEFAULT_BUBBLE_FARE = "default_bubble_fare";
 
     public static final double DEFAULT_COMMISSION_RATE = 20.0;
     public static final double DEFAULT_DAILY_GOAL = 1500.0;
     public static final double LOW_WALLET_THRESHOLD = 100.0;
+    public static final double DEFAULT_QUICK_FUEL = 100.0;
+    public static final int DEFAULT_BUBBLE_FARE = 80;
 
     private final SharedPreferences prefs;
 
@@ -76,6 +86,70 @@ public class RiderRepository {
 
     public void setWalletBalance(double balance) {
         putDouble(KEY_WALLET_BALANCE, balance);
+    }
+
+    public boolean isBubbleFeatureEnabled() {
+        return prefs.getBoolean(KEY_FEAT_BUBBLE, true);
+    }
+
+    public void setBubbleFeatureEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_BUBBLE, enabled).apply();
+    }
+
+    public boolean isHeatmapFeatureEnabled() {
+        return prefs.getBoolean(KEY_FEAT_HEATMAP, true);
+    }
+
+    public void setHeatmapFeatureEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_HEATMAP, enabled).apply();
+    }
+
+    public boolean isShiftTimerFeatureEnabled() {
+        return prefs.getBoolean(KEY_FEAT_SHIFT_TIMER, true);
+    }
+
+    public void setShiftTimerFeatureEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_SHIFT_TIMER, enabled).apply();
+    }
+
+    public boolean isQuickCalcFeatureEnabled() {
+        return prefs.getBoolean(KEY_FEAT_QUICK_CALC, true);
+    }
+
+    public void setQuickCalcFeatureEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_QUICK_CALC, enabled).apply();
+    }
+
+    public boolean isAutoTagHeatmapEnabled() {
+        return prefs.getBoolean(KEY_FEAT_AUTO_TAG_HEATMAP, true);
+    }
+
+    public void setAutoTagHeatmapEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_AUTO_TAG_HEATMAP, enabled).apply();
+    }
+
+    public double getLowWalletThreshold() {
+        return getDouble(KEY_LOW_WALLET_THRESHOLD, LOW_WALLET_THRESHOLD);
+    }
+
+    public void setLowWalletThreshold(double threshold) {
+        putDouble(KEY_LOW_WALLET_THRESHOLD, Math.max(0.0, threshold));
+    }
+
+    public double getQuickFuelAmount() {
+        return getDouble(KEY_QUICK_FUEL_AMOUNT, DEFAULT_QUICK_FUEL);
+    }
+
+    public void setQuickFuelAmount(double amount) {
+        putDouble(KEY_QUICK_FUEL_AMOUNT, Math.max(10.0, amount));
+    }
+
+    public int getDefaultBubbleFare() {
+        return prefs.getInt(KEY_DEFAULT_BUBBLE_FARE, DEFAULT_BUBBLE_FARE);
+    }
+
+    public void setDefaultBubbleFare(int fare) {
+        prefs.edit().putInt(KEY_DEFAULT_BUBBLE_FARE, Math.max(20, fare)).apply();
     }
 
     public void topUpWallet(double amount) {
