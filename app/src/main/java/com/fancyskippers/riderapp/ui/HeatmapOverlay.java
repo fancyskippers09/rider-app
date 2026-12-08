@@ -15,7 +15,7 @@ import org.osmdroid.views.Projection;
 import org.osmdroid.views.overlay.Overlay;
 
 /**
- * Renders Red (critical), Orange (fair), and Green (few) booking heatmap zones on the MapView.
+ * Renders Red/Orange/Green demand heat zones and distinct road-alert pins on the MapView.
  */
 public class HeatmapOverlay extends Overlay {
 
@@ -47,24 +47,31 @@ public class HeatmapOverlay extends Overlay {
 
         for (HotspotZone zone : zones) {
             projection.toPixels(new GeoPoint(zone.getLatitude(), zone.getLongitude()), screenPoint);
-            float radius = baseRadius * (float) (0.7 + 0.6 * zone.getIntensity());
+
+            if (zone.isRoadAlert()) {
+                int alertColor = resolveAlertColor(zone.getAlertType());
+                dotPaint.setColor(alertColor);
+                canvas.drawCircle(screenPoint.x, screenPoint.y, 12f, dotPaint);
+                canvas.drawCircle(screenPoint.x, screenPoint.y, 12f, strokePaint);
+                continue;
+            }
+
+            double eff = zone.getEffectiveIntensity();
+            float radius = baseRadius * (float) (0.7 + 0.6 * eff);
 
             int centerColor;
             int midColor;
             int pinColor;
 
-            if (zone.getIntensity() >= 0.85) {
-                // Critical bookings -> Red
+            if (eff >= 0.85) {
                 centerColor = Color.argb(195, 220, 38, 38);
                 midColor = Color.argb(105, 239, 68, 68);
                 pinColor = Color.rgb(220, 38, 38);
-            } else if (zone.getIntensity() >= 0.65) {
-                // Fair bookings -> Orange
+            } else if (eff >= 0.65) {
                 centerColor = Color.argb(180, 234, 88, 12);
                 midColor = Color.argb(95, 251, 146, 60);
                 pinColor = Color.rgb(234, 88, 12);
             } else {
-                // Few bookings -> Green
                 centerColor = Color.argb(165, 22, 163, 74);
                 midColor = Color.argb(85, 74, 222, 128);
                 pinColor = Color.rgb(22, 163, 74);
@@ -81,11 +88,23 @@ public class HeatmapOverlay extends Overlay {
             heatPaint.setShader(gradient);
             canvas.drawCircle(screenPoint.x, screenPoint.y, radius, heatPaint);
 
-            // Personal pinned spots get a distinct blue center pin so the rider spots them quickly.
             dotPaint.setColor(zone.isUserLogged() ? Color.rgb(0, 149, 218) : pinColor);
             float dotRadius = zone.isUserLogged() ? 11f : 8f;
             canvas.drawCircle(screenPoint.x, screenPoint.y, dotRadius, dotPaint);
             canvas.drawCircle(screenPoint.x, screenPoint.y, dotRadius, strokePaint);
         }
+    }
+
+    private static int resolveAlertColor(String alertType) {
+        if (HotspotZone.TYPE_TRAFFIC.equals(alertType)) {
+            return Color.rgb(185, 28, 28);
+        }
+        if (HotspotZone.TYPE_FLOOD.equals(alertType)) {
+            return Color.rgb(37, 99, 235);
+        }
+        if (HotspotZone.TYPE_GAS.equals(alertType)) {
+            return Color.rgb(245, 158, 11);
+        }
+        return Color.rgb(13, 148, 136);
     }
 }

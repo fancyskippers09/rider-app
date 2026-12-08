@@ -54,6 +54,17 @@ public final class ChangelogProvider {
     public static List<ChangelogEntry> getEntries(ChangeType filter) {
         List<ChangelogEntry> all = new ArrayList<>();
 
+        // v1.8.0
+        all.add(new ChangelogEntry("v1.8.0", "2026-12-08", ChangeType.ADDED,
+                "Riders Bot (On-Device AI Assistant)",
+                "Built-in rider assistant that answers earnings/goal/hotspot questions, logs rides & fuel by text command, and optionally connects to a user Gemini API key."));
+        all.add(new ChangelogEntry("v1.8.0", "2026-12-08", ChangeType.ADDED,
+                "Night Map Mode, Heading-Up Auto-Rotate & Arrow Icon",
+                "Auto/Day/Night dark map filter, directional rider arrow, and Heading-Up auto-rotation while moving."));
+        all.add(new ChangelogEntry("v1.8.0", "2026-12-08", ChangeType.ADDED,
+                "Road Alerts, Route Preview, City Jump, Offline Cache & Voice Alerts",
+                "Report Traffic/Flood/Gas/Shade alerts, preview OSRM road route lines, jump to Metro Manila/Cavite/Cebu/Davao, cache map offline, cluster markers, and hear Red-zone TTS alerts."));
+
         // v1.7.0
         all.add(new ChangelogEntry("v1.7.0", "2026-12-08", ChangeType.ADDED,
                 "Waze-Style Heatmap HUD & Speedometer",

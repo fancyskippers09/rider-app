@@ -42,6 +42,11 @@ public class RiderRepository {
     private static final String KEY_FEAT_QUICK_CALC = "feat_quick_calc";
     private static final String KEY_FEAT_AUTO_TAG_HEATMAP = "feat_auto_tag_heatmap";
     private static final String KEY_FEAT_MAP_ROTATION = "feat_map_rotation";
+    private static final String KEY_FEAT_BOT = "feat_bot";
+    private static final String KEY_MAP_THEME_MODE = "map_theme_mode";
+    private static final String KEY_HEADING_UP_ENABLED = "heading_up_enabled";
+    private static final String KEY_VOICE_ALERTS_ENABLED = "voice_alerts_enabled";
+    private static final String KEY_AI_API_KEY = "ai_api_key";
     private static final String KEY_CUSTOM_FEATURES = "custom_features_json";
     private static final String KEY_LOW_WALLET_THRESHOLD = "low_wallet_threshold";
     private static final String KEY_QUICK_FUEL_AMOUNT = "quick_fuel_amount";
@@ -161,6 +166,46 @@ public class RiderRepository {
 
     public void setDefaultBubbleFare(int fare) {
         prefs.edit().putInt(KEY_DEFAULT_BUBBLE_FARE, Math.max(20, fare)).apply();
+    }
+
+    public boolean isBotFeatureEnabled() {
+        return prefs.getBoolean(KEY_FEAT_BOT, true);
+    }
+
+    public void setBotFeatureEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_BOT, enabled).apply();
+    }
+
+    public String getMapThemeMode() {
+        return prefs.getString(KEY_MAP_THEME_MODE, "AUTO");
+    }
+
+    public void setMapThemeMode(String mode) {
+        prefs.edit().putString(KEY_MAP_THEME_MODE, mode).apply();
+    }
+
+    public boolean isHeadingUpEnabled() {
+        return prefs.getBoolean(KEY_HEADING_UP_ENABLED, false);
+    }
+
+    public void setHeadingUpEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_HEADING_UP_ENABLED, enabled).apply();
+    }
+
+    public boolean isVoiceAlertsEnabled() {
+        return prefs.getBoolean(KEY_VOICE_ALERTS_ENABLED, false);
+    }
+
+    public void setVoiceAlertsEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_VOICE_ALERTS_ENABLED, enabled).apply();
+    }
+
+    public String getAiApiKey() {
+        return prefs.getString(KEY_AI_API_KEY, "").trim();
+    }
+
+    public void setAiApiKey(String key) {
+        prefs.edit().putString(KEY_AI_API_KEY, key == null ? "" : key.trim()).apply();
     }
 
     public void topUpWallet(double amount) {
@@ -413,12 +458,21 @@ public class RiderRepository {
 
     public List<HotspotZone> getBookerPins() {
         List<HotspotZone> pins = new ArrayList<>();
+        boolean pruned = false;
         try {
             JSONArray array = new JSONArray(prefs.getString(KEY_BOOKER_PINS, "[]"));
             for (int i = 0; i < array.length(); i++) {
-                pins.add(HotspotZone.fromJson(array.getJSONObject(i)));
+                HotspotZone zone = HotspotZone.fromJson(array.getJSONObject(i));
+                if (zone.isExpired()) {
+                    pruned = true;
+                } else {
+                    pins.add(zone);
+                }
             }
         } catch (JSONException ignored) {
+        }
+        if (pruned) {
+            saveBookerPins(pins);
         }
         return pins;
     }
@@ -437,6 +491,9 @@ public class RiderRepository {
         float[] dist = new float[1];
         for (int i = 0; i < all.size(); i++) {
             HotspotZone existing = all.get(i);
+            if (!HotspotZone.TYPE_DEMAND.equals(existing.getAlertType())) {
+                continue;
+            }
             Location.distanceBetween(lat, lon, existing.getLatitude(), existing.getLongitude(), dist);
             if (dist[0] <= 250f) {
                 int nextCount = existing.getBookingCount() + 1;

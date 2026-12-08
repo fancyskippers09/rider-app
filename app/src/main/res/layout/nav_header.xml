@@ -22,7 +22,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="v1.7.0 • Waze-Style Rider Map"
+        android:text="v1.8.0 • AI Bot &amp; Pro Map"
         android:textColor="@color/angkas_blue_soft"
         android:textSize="12sp" />
 

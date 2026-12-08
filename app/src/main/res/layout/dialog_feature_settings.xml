@@ -37,6 +37,24 @@
             android:text="Rotatable Heatmap (2-Finger Twist)" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchFeatHeadingUp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Heading-Up Auto-Rotate While Moving" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchFeatVoiceAlerts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Voice Alert near Critical (Red) Zones" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchFeatBot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Riders Bot (AI Assistant Tab)" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/switchFeatAutoTag"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -106,6 +124,19 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="number" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="Optional Gemini API Key (Leave blank for offline Bot)">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputAiApiKey"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textPassword" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Custom / Future Features Builder -->

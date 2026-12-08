@@ -9,6 +9,10 @@
         android:icon="@drawable/ic_pin"
         android:title="Heatmap" />
     <item
+        android:id="@+id/nav_bot"
+        android:icon="@drawable/ic_bot"
+        android:title="Rider Bot" />
+    <item
         android:id="@+id/nav_history"
         android:icon="@drawable/ic_history_bars"
         android:title="History" />

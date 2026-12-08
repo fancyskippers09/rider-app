@@ -4,9 +4,17 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Represents a booking demand hotspot or rider-logged pickup spot on the map.
+ * Represents a booking demand hotspot, user pickup pin, or Waze-style rider road alert.
  */
 public class HotspotZone {
+    public static final String TYPE_DEMAND = "DEMAND";
+    public static final String TYPE_TRAFFIC = "TRAFFIC";
+    public static final String TYPE_FLOOD = "FLOOD";
+    public static final String TYPE_GAS = "GAS";
+    public static final String TYPE_SHADE = "SHADE";
+
+    private static final long FOURTEEN_DAYS_MS = 14L * 24L * 60L * 60L * 1000L;
+
     private final String id;
     private final String name;
     private final String areaTag;
@@ -17,6 +25,9 @@ public class HotspotZone {
     private final boolean userLogged;
     private final int bookingCount;
     private final double totalFareLogged;
+    private final String alertType;
+    private final long updatedAtMs;
+    private final long expiresAtMs;
 
     public HotspotZone(
             String id,
@@ -28,7 +39,8 @@ public class HotspotZone {
             String peakInfo,
             boolean userLogged
     ) {
-        this(id, name, areaTag, latitude, longitude, intensity, peakInfo, userLogged, 1, 0.0);
+        this(id, name, areaTag, latitude, longitude, intensity, peakInfo, userLogged,
+                1, 0.0, TYPE_DEMAND, System.currentTimeMillis(), 0L);
     }
 
     public HotspotZone(
@@ -43,6 +55,25 @@ public class HotspotZone {
             int bookingCount,
             double totalFareLogged
     ) {
+        this(id, name, areaTag, latitude, longitude, intensity, peakInfo, userLogged,
+                bookingCount, totalFareLogged, TYPE_DEMAND, System.currentTimeMillis(), 0L);
+    }
+
+    public HotspotZone(
+            String id,
+            String name,
+            String areaTag,
+            double latitude,
+            double longitude,
+            double intensity,
+            String peakInfo,
+            boolean userLogged,
+            int bookingCount,
+            double totalFareLogged,
+            String alertType,
+            long updatedAtMs,
+            long expiresAtMs
+    ) {
         this.id = id;
         this.name = name;
         this.areaTag = areaTag;
@@ -53,6 +84,9 @@ public class HotspotZone {
         this.userLogged = userLogged;
         this.bookingCount = Math.max(1, bookingCount);
         this.totalFareLogged = Math.max(0.0, totalFareLogged);
+        this.alertType = (alertType == null || alertType.isEmpty()) ? TYPE_DEMAND : alertType;
+        this.updatedAtMs = updatedAtMs > 0L ? updatedAtMs : System.currentTimeMillis();
+        this.expiresAtMs = Math.max(0L, expiresAtMs);
     }
 
     public String getId() {
@@ -79,6 +113,18 @@ public class HotspotZone {
         return intensity;
     }
 
+    /** Applies gentle recency decay to personal pins older than 14 days. */
+    public double getEffectiveIntensity() {
+        if (!userLogged || !TYPE_DEMAND.equals(alertType)) {
+            return intensity;
+        }
+        long ageMs = Math.max(0L, System.currentTimeMillis() - updatedAtMs);
+        if (ageMs <= FOURTEEN_DAYS_MS) {
+            return intensity;
+        }
+        return Math.max(0.35, intensity * 0.80);
+    }
+
     public String getPeakInfo() {
         return peakInfo;
     }
@@ -95,16 +141,49 @@ public class HotspotZone {
         return totalFareLogged;
     }
 
+    public String getAlertType() {
+        return alertType;
+    }
+
+    public long getUpdatedAtMs() {
+        return updatedAtMs;
+    }
+
+    public long getExpiresAtMs() {
+        return expiresAtMs;
+    }
+
+    public boolean isExpired() {
+        return expiresAtMs > 0L && System.currentTimeMillis() > expiresAtMs;
+    }
+
+    public boolean isRoadAlert() {
+        return !TYPE_DEMAND.equals(alertType);
+    }
+
     public double getAverageFare() {
         return bookingCount > 0 ? totalFareLogged / bookingCount : 0.0;
     }
 
-    /** Returns CRITICAL (Red >= 85%), FAIR (Orange 65-84%), or FEW (Green < 65%). */
+    /** Returns alert name or CRITICAL / FAIR / FEW tier label. */
     public String getDemandTierLabel() {
-        if (intensity >= 0.85) {
+        if (TYPE_TRAFFIC.equals(alertType)) {
+            return "TRAFFIC";
+        }
+        if (TYPE_FLOOD.equals(alertType)) {
+            return "FLOOD";
+        }
+        if (TYPE_GAS.equals(alertType)) {
+            return "GAS";
+        }
+        if (TYPE_SHADE.equals(alertType)) {
+            return "SHADE";
+        }
+        double eff = getEffectiveIntensity();
+        if (eff >= 0.85) {
             return "CRITICAL";
         }
-        if (intensity >= 0.65) {
+        if (eff >= 0.65) {
             return "FAIR";
         }
         return "FEW";
@@ -122,6 +201,9 @@ public class HotspotZone {
         obj.put("userLogged", userLogged);
         obj.put("bookingCount", bookingCount);
         obj.put("totalFareLogged", totalFareLogged);
+        obj.put("alertType", alertType);
+        obj.put("updatedAtMs", updatedAtMs);
+        obj.put("expiresAtMs", expiresAtMs);
         return obj;
     }
 
@@ -136,7 +218,10 @@ public class HotspotZone {
                 obj.optString("peakInfo", "Logged pickup spot"),
                 obj.optBoolean("userLogged", true),
                 obj.optInt("bookingCount", 1),
-                obj.optDouble("totalFareLogged", 0.0)
+                obj.optDouble("totalFareLogged", 0.0),
+                obj.optString("alertType", TYPE_DEMAND),
+                obj.optLong("updatedAtMs", System.currentTimeMillis()),
+                obj.optLong("expiresAtMs", 0L)
         );
     }
 }

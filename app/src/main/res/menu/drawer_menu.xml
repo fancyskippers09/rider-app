@@ -11,6 +11,10 @@
             android:icon="@drawable/ic_pin"
             android:title="Waze-Style Heatmap" />
         <item
+            android:id="@+id/drawer_bot"
+            android:icon="@drawable/ic_bot"
+            android:title="Riders Bot (AI Assistant)" />
+        <item
             android:id="@+id/drawer_history"
             android:icon="@drawable/ic_history_bars"
             android:title="Daily History" />

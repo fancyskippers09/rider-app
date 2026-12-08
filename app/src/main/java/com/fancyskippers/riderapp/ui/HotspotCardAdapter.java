@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Horizontal card strip showing nearest or highest-demand pickup zones on the Heatmap screen.
+ * Horizontal card strip showing nearest or highest-demand pickup zones and road alerts.
  */
 public class HotspotCardAdapter extends RecyclerView.Adapter<HotspotCardAdapter.CardViewHolder> {
 
@@ -50,7 +50,7 @@ public class HotspotCardAdapter extends RecyclerView.Adapter<HotspotCardAdapter.
                 if (a.isUserLogged() != b.isUserLogged()) {
                     return a.isUserLogged() ? -1 : 1;
                 }
-                return Double.compare(b.getIntensity(), a.getIntensity());
+                return Double.compare(b.getEffectiveIntensity(), a.getEffectiveIntensity());
             });
         }
         notifyDataSetChanged();
@@ -101,27 +101,36 @@ public class HotspotCardAdapter extends RecyclerView.Adapter<HotspotCardAdapter.
         }
 
         void bind(HotspotZone zone, @Nullable Location currentLocation, OnHotspotClickListener listener) {
-            int pct = (int) Math.round(zone.getIntensity() * 100.0);
-            String prefix = zone.isUserLogged() ? "MY PIN • " : "";
-
-            if (zone.getIntensity() >= 0.85) {
-                badgeText.setText(prefix + "CRITICAL " + pct + "%");
+            if (zone.isRoadAlert()) {
+                badgeText.setText(zone.getDemandTierLabel());
                 badgeText.setBackgroundColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.expense_red_soft));
+                        ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_soft));
                 badgeText.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.expense_red));
-            } else if (zone.getIntensity() >= 0.65) {
-                badgeText.setText(prefix + "FAIR " + pct + "%");
-                badgeText.setBackgroundColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.fair_orange_soft));
-                badgeText.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.fair_orange));
+                        ContextCompat.getColor(itemView.getContext(), R.color.navy_surface));
             } else {
-                badgeText.setText(prefix + "FEW " + pct + "%");
-                badgeText.setBackgroundColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.profit_green_soft));
-                badgeText.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.profit_green));
+                double eff = zone.getEffectiveIntensity();
+                int pct = (int) Math.round(eff * 100.0);
+                String prefix = zone.isUserLogged() ? "MY PIN • " : "";
+
+                if (eff >= 0.85) {
+                    badgeText.setText(prefix + "CRITICAL " + pct + "%");
+                    badgeText.setBackgroundColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.expense_red_soft));
+                    badgeText.setTextColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.expense_red));
+                } else if (eff >= 0.65) {
+                    badgeText.setText(prefix + "FAIR " + pct + "%");
+                    badgeText.setBackgroundColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.fair_orange_soft));
+                    badgeText.setTextColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.fair_orange));
+                } else {
+                    badgeText.setText(prefix + "FEW " + pct + "%");
+                    badgeText.setBackgroundColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.profit_green_soft));
+                    badgeText.setTextColor(
+                            ContextCompat.getColor(itemView.getContext(), R.color.profit_green));
+                }
             }
 
             if (currentLocation != null) {
