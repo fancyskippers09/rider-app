@@ -9,7 +9,7 @@
         <item
             android:id="@+id/drawer_heatmap"
             android:icon="@drawable/ic_pin"
-            android:title="Demand Heatmap" />
+            android:title="Waze-Style Heatmap" />
         <item
             android:id="@+id/drawer_history"
             android:icon="@drawable/ic_history_bars"
@@ -46,19 +46,35 @@
                 android:id="@+id/drawer_rates"
                 android:icon="@drawable/ic_share"
                 android:title="Rates, Goal &amp; Backup" />
-        </menu>
-    </item>
-
-    <item android:title="Settings &amp; App Updates">
-        <menu>
             <item
                 android:id="@+id/drawer_feature_settings"
                 android:icon="@drawable/ic_tune"
                 android:title="Feature Options &amp; Future Features" />
+        </menu>
+    </item>
+
+    <item android:title="APK Version &amp; Release Log">
+        <menu>
             <item
                 android:id="@+id/drawer_updates"
                 android:icon="@drawable/ic_updates"
-                android:title="Updates (Added / Updated / Removed)" />
+                android:title="APK Version &amp; All Changes" />
+            <item
+                android:id="@+id/drawer_updates_added"
+                android:icon="@drawable/ic_updates"
+                android:title="Added Features (with Dates)" />
+            <item
+                android:id="@+id/drawer_updates_fixed"
+                android:icon="@drawable/ic_updates"
+                android:title="Fixed Features (with Dates)" />
+            <item
+                android:id="@+id/drawer_updates_updated"
+                android:icon="@drawable/ic_updates"
+                android:title="Updated Features (with Dates)" />
+            <item
+                android:id="@+id/drawer_updates_removed"
+                android:icon="@drawable/ic_updates"
+                android:title="Removed Features (with Dates)" />
         </menu>
     </item>
 

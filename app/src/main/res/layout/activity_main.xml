@@ -529,7 +529,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="@android:color/transparent"
-                        android:hint="Search area, mall, or city (e.g. BGC, Cebu)..."
+                        android:hint="Where to? Search mall, street, or city..."
                         android:imeOptions="actionSearch"
                         android:importantForAutofill="no"
                         android:inputType="text"
@@ -822,6 +822,43 @@
                     app:backgroundTint="#F2FFFFFF"
                     app:cornerRadius="18dp" />
 
+                <!-- Bottom-Left Waze-Style Speedometer HUD -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/speedHudCard"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:layout_gravity="bottom|start"
+                    android:layout_margin="12dp"
+                    app:cardBackgroundColor="#E60F172A"
+                    app:cardCornerRadius="32dp"
+                    app:cardElevation="5dp"
+                    app:strokeColor="@color/angkas_blue"
+                    app:strokeWidth="2dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/speedText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0"
+                            android:textColor="@android:color/white"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="km/h"
+                            android:textColor="@color/angkas_blue_soft"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- Bottom-Right Floating Map Action Buttons -->
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -836,7 +873,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
-                        android:text="My Location"
+                        android:text="Follow"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         app:backgroundTint="@color/card_white"
@@ -847,14 +884,142 @@
                         android:id="@+id/btnPinBooker"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Pin Booker"
+                        android:text="Report / Pin"
                         android:textColor="@android:color/white"
                         android:textSize="12sp"
-                        app:backgroundTint="@color/angkas_blue"
+                        app:backgroundTint="@color/fair_orange"
                         app:icon="@drawable/ic_pin"
                         app:iconTint="@android:color/white" />
                 </LinearLayout>
             </FrameLayout>
+
+            <!-- Waze-Style Selected Destination Preview Card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/selectedZoneCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginEnd="10dp"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/navy_surface"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="5dp"
+                app:strokeColor="@color/angkas_blue"
+                app:strokeWidth="1.5dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/selectedZoneBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@color/expense_red_soft"
+                                android:paddingStart="7dp"
+                                android:paddingTop="2dp"
+                                android:paddingEnd="7dp"
+                                android:paddingBottom="2dp"
+                                android:text="CRITICAL 95%"
+                                android:textColor="@color/expense_red"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/selectedZoneEta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="1.4 km • ~4 min"
+                                android:textColor="@color/angkas_blue_soft"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/selectedZoneTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="BGC High Street"
+                            android:textColor="@android:color/white"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/selectedZoneSubtitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Peak: 5–10 PM"
+                            android:textColor="@color/text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnZoneRemove"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:text="Del"
+                        android:textColor="@color/expense_red_soft"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnZoneGo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="16dp"
+                        android:text="Go"
+                        android:textColor="@android:color/white"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/angkas_blue"
+                        app:cornerRadius="21dp" />
+
+                    <TextView
+                        android:id="@+id/btnZoneClose"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="10dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="4dp"
+                        android:paddingBottom="6dp"
+                        android:text="✕"
+                        android:textColor="@color/text_muted"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
             <!-- Bottom Quick Hotspot Strip -->
             <LinearLayout

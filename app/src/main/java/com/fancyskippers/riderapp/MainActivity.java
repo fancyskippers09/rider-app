@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.location.Address;
 import android.location.Geocoder;
@@ -64,6 +65,7 @@ import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
 import com.google.android.material.navigation.NavigationView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.switchmaterial.SwitchMaterial;
@@ -138,6 +140,15 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     private TextView heatmapWindowBanner;
     private TextView gpsStatusText;
     private TextView gpsBadgeText;
+    private TextView speedText;
+    private View selectedZoneCard;
+    private TextView selectedZoneBadge;
+    private TextView selectedZoneEta;
+    private TextView selectedZoneTitle;
+    private TextView selectedZoneSubtitle;
+    private MaterialButton btnZoneRemove;
+    private MaterialButton btnZoneGo;
+    private ExtendedFloatingActionButton btnFollowLocation;
     private EditText inputMapSearch;
     private TextView btnClearMapSearch;
     private MaterialButton btnClearToday;
@@ -165,6 +176,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     private boolean locationUpdatesActive = false;
     @Nullable
     private Location latestLocation;
+    @Nullable
+    private HotspotZone selectedZone;
 
     private final BroadcastReceiver dataUpdateReceiver = new BroadcastReceiver() {
         @Override
@@ -351,6 +364,15 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         heatmapWindowBanner = findViewById(R.id.heatmapWindowBanner);
         gpsStatusText = findViewById(R.id.gpsStatusText);
         gpsBadgeText = findViewById(R.id.gpsBadgeText);
+        speedText = findViewById(R.id.speedText);
+        selectedZoneCard = findViewById(R.id.selectedZoneCard);
+        selectedZoneBadge = findViewById(R.id.selectedZoneBadge);
+        selectedZoneEta = findViewById(R.id.selectedZoneEta);
+        selectedZoneTitle = findViewById(R.id.selectedZoneTitle);
+        selectedZoneSubtitle = findViewById(R.id.selectedZoneSubtitle);
+        btnZoneRemove = findViewById(R.id.btnZoneRemove);
+        btnZoneGo = findViewById(R.id.btnZoneGo);
+        btnFollowLocation = findViewById(R.id.btnMyLocation);
         inputMapSearch = findViewById(R.id.inputMapSearch);
         btnClearMapSearch = findViewById(R.id.btnClearMapSearch);
         btnClearToday = findViewById(R.id.btnClearToday);
@@ -408,8 +430,21 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             }
         });
 
-        findViewById(R.id.btnMyLocation).setOnClickListener(v -> handleMyLocationClick());
-        findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog(null, null));
+        btnFollowLocation.setOnClickListener(v -> handleMyLocationClick());
+        findViewById(R.id.btnPinBooker).setOnClickListener(v -> showWazeReportDialog(null));
+        findViewById(R.id.btnZoneClose).setOnClickListener(v -> hideSelectedZoneCard());
+        btnZoneGo.setOnClickListener(v -> {
+            if (selectedZone != null) {
+                openExternalNavigation(selectedZone);
+            }
+        });
+        btnZoneRemove.setOnClickListener(v -> {
+            if (selectedZone != null && selectedZone.isUserLogged()) {
+                repository.deleteBookerPin(selectedZone.getId());
+                hideSelectedZoneCard();
+                renderHeatmap();
+            }
+        });
         btnResetNorth.setOnClickListener(v -> {
             if (mapView != null) {
                 mapView.setMapOrientation(0f, true);
@@ -587,7 +622,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
 
             @Override
             public boolean longPressHelper(GeoPoint p) {
-                showPinBookerDialog(p, null);
+                showWazeReportDialog(p);
                 return true;
             }
         });
@@ -713,6 +748,14 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 showFeatureSettingsDialog();
             } else if (id == R.id.drawer_updates) {
                 showChangelogDialog(ChangeType.ALL);
+            } else if (id == R.id.drawer_updates_added) {
+                showChangelogDialog(ChangeType.ADDED);
+            } else if (id == R.id.drawer_updates_fixed) {
+                showChangelogDialog(ChangeType.FIXED);
+            } else if (id == R.id.drawer_updates_updated) {
+                showChangelogDialog(ChangeType.UPDATED);
+            } else if (id == R.id.drawer_updates_removed) {
+                showChangelogDialog(ChangeType.REMOVED);
             } else if (sidebarCustomFeatureMap.containsKey(id)) {
                 showCustomFeatureDetailsDialog(sidebarCustomFeatureMap.get(id));
             }
@@ -972,44 +1015,55 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         GeoPoint point = new GeoPoint(zone.getLatitude(), zone.getLongitude());
         mapView.getController().animateTo(point);
         mapView.getController().setZoom(15.2);
-        Toast.makeText(
-                this,
-                zone.getName() + " (" + zone.getDemandTierLabel() + ") — " + zone.getPeakInfo(),
-                Toast.LENGTH_SHORT
-        ).show();
+        showSelectedZoneCard(zone);
     }
 
     private void showZoneDetailsDialog(HotspotZone zone) {
-        int demandPct = (int) Math.round(zone.getIntensity() * 100.0);
-        String tierDesc;
+        focusMapOnZone(zone);
+    }
+
+    private void showSelectedZoneCard(HotspotZone zone) {
+        selectedZone = zone;
+        if (selectedZoneCard == null) {
+            return;
+        }
+        selectedZoneCard.setVisibility(View.VISIBLE);
+        selectedZoneTitle.setText(zone.getName());
+        selectedZoneSubtitle.setText(zone.getAreaTag() + " • " + zone.getPeakInfo());
+
+        int pct = (int) Math.round(zone.getIntensity() * 100.0);
         if (zone.getIntensity() >= 0.85) {
-            tierDesc = "RED (Critical — high bookings)";
+            selectedZoneBadge.setText("CRITICAL " + pct + "%");
+            selectedZoneBadge.setBackgroundColor(ContextCompat.getColor(this, R.color.expense_red_soft));
+            selectedZoneBadge.setTextColor(ContextCompat.getColor(this, R.color.expense_red));
         } else if (zone.getIntensity() >= 0.65) {
-            tierDesc = "ORANGE (Fair — steady bookings)";
+            selectedZoneBadge.setText("FAIR " + pct + "%");
+            selectedZoneBadge.setBackgroundColor(ContextCompat.getColor(this, R.color.fair_orange_soft));
+            selectedZoneBadge.setTextColor(ContextCompat.getColor(this, R.color.fair_orange));
         } else {
-            tierDesc = "GREEN (Few — quieter area)";
+            selectedZoneBadge.setText("FEW " + pct + "%");
+            selectedZoneBadge.setBackgroundColor(ContextCompat.getColor(this, R.color.profit_green_soft));
+            selectedZoneBadge.setTextColor(ContextCompat.getColor(this, R.color.profit_green));
         }
 
-        String message = zone.getAreaTag()
-                + "\n\nDemand: " + demandPct + "% • " + tierDesc
-                + "\n" + zone.getPeakInfo()
-                + (zone.isUserLogged()
-                        ? "\n\nSource: Your pinned spot (" + zone.getBookingCount() + " bookings)"
-                        : "\n\nSource: Estimated demand zone (live Angkas server data is private)");
-
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
-                .setTitle(zone.getName())
-                .setMessage(message)
-                .setPositiveButton("Navigate", (d, w) -> openExternalNavigation(zone))
-                .setNeutralButton("Focus Map", (d, w) -> focusMapOnZone(zone));
-
-        if (zone.isUserLogged()) {
-            builder.setNegativeButton("Remove Pin", (d, w) -> {
-                repository.deleteBookerPin(zone.getId());
-                renderHeatmap();
-            });
+        Location loc = getBestCurrentLocation();
+        if (loc != null) {
+            float[] dist = new float[1];
+            Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), zone.getLatitude(), zone.getLongitude(), dist);
+            float km = dist[0] / 1000f;
+            int etaMin = Math.max(1, Math.round((km / 25f) * 60f));
+            selectedZoneEta.setText(String.format(Locale.US, "%.1f km • ~%d min", km, etaMin));
+        } else {
+            selectedZoneEta.setText(zone.isUserLogged() ? zone.getBookingCount() + " bookings" : "Tap Go to navigate");
         }
-        builder.show();
+        btnZoneRemove.setVisibility(zone.isUserLogged() ? View.VISIBLE : View.GONE);
+    }
+
+    private void hideSelectedZoneCard() {
+        selectedZone = null;
+        if (selectedZoneCard != null) {
+            selectedZoneCard.setVisibility(View.GONE);
+        }
     }
 
     private void openExternalNavigation(HotspotZone zone) {
@@ -1175,15 +1229,24 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         if (gpsStatusText == null || gpsBadgeText == null) {
             return;
         }
+        if (speedText != null) {
+            Location loc = getBestCurrentLocation();
+            int kmh = (loc != null && loc.hasSpeed()) ? Math.round(loc.getSpeed() * 3.6f) : 0;
+            speedText.setText(String.valueOf(Math.max(0, kmh)));
+        }
+        if (btnFollowLocation != null) {
+            boolean following = myLocationOverlay != null && myLocationOverlay.isFollowLocationEnabled();
+            btnFollowLocation.setText(following ? "Following" : "Re-center");
+        }
         if (!hasLocationPermission()) {
-            gpsStatusText.setText("Tap My Location to allow GPS & blue dot");
+            gpsStatusText.setText("Tap Follow to allow GPS & blue dot");
             gpsBadgeText.setText("ALLOW GPS");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_dark));
             return;
         }
         if (!isDeviceGpsEnabled()) {
-            gpsStatusText.setText("GPS is off — tap My Location to turn on");
+            gpsStatusText.setText("GPS is off — tap Follow to turn on");
             gpsBadgeText.setText("GPS OFF");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.expense_red_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.expense_red));
@@ -1191,16 +1254,84 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         }
         Location loc = getBestCurrentLocation();
         if (loc != null) {
-            gpsStatusText.setText("Blue dot live • Nearest spots sorted below");
+            gpsStatusText.setText("Blue dot live • Twist 2 fingers to rotate");
             gpsBadgeText.setText("LIVE");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.profit_green_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.profit_green));
         } else {
-            gpsStatusText.setText("Searching GPS lock • Hotspots shown");
+            gpsStatusText.setText("Searching GPS lock • Twist 2 fingers to rotate");
             gpsBadgeText.setText("SEARCHING");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_dark));
         }
+    }
+
+    private void showWazeReportDialog(@Nullable GeoPoint tappedPoint) {
+        Location gpsLoc = tappedPoint == null ? getBestCurrentLocation() : null;
+        GeoPoint mapCenter = (GeoPoint) mapView.getMapCenter();
+
+        double lat;
+        double lon;
+        String locationLabel;
+        if (tappedPoint != null) {
+            lat = tappedPoint.getLatitude();
+            lon = tappedPoint.getLongitude();
+            locationLabel = "Tapped map location";
+        } else if (gpsLoc != null) {
+            lat = gpsLoc.getLatitude();
+            lon = gpsLoc.getLongitude();
+            locationLabel = "Your live GPS location";
+        } else {
+            lat = mapCenter.getLatitude();
+            lon = mapCenter.getLongitude();
+            locationLabel = "Current map center";
+        }
+
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_waze_report, null);
+        TextView coordsText = dialogView.findViewById(R.id.reportCoordsText);
+        coordsText.setText(String.format(Locale.US, "%s (%.4f, %.4f)", locationLabel, lat, lon));
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Report Booking Demand / Pin")
+                .setView(dialogView)
+                .setNegativeButton("Cancel", null)
+                .create();
+
+        dialogView.findViewById(R.id.btnReportCritical).setOnClickListener(v -> {
+            saveQuickWazePin("Critical Demand Area", 0.92, "Reported critical bookings", lat, lon);
+            dialog.dismiss();
+        });
+        dialogView.findViewById(R.id.btnReportFair).setOnClickListener(v -> {
+            saveQuickWazePin("Fair Demand Area", 0.72, "Reported steady bookings", lat, lon);
+            dialog.dismiss();
+        });
+        dialogView.findViewById(R.id.btnReportFew).setOnClickListener(v -> {
+            saveQuickWazePin("Quiet / Few Bookings", 0.45, "Reported few bookings", lat, lon);
+            dialog.dismiss();
+        });
+        dialogView.findViewById(R.id.btnReportCustom).setOnClickListener(v -> {
+            dialog.dismiss();
+            showPinBookerDialog(new GeoPoint(lat, lon), null);
+        });
+
+        dialog.show();
+    }
+
+    private void saveQuickWazePin(String title, double intensity, String note, double lat, double lon) {
+        HotspotZone pin = new HotspotZone(
+                UUID.randomUUID().toString(),
+                title,
+                "Rider Report",
+                lat,
+                lon,
+                intensity,
+                note,
+                true
+        );
+        repository.addBookerPin(pin);
+        renderHeatmap();
+        showSelectedZoneCard(pin);
+        Toast.makeText(this, "Pinned: " + title, Toast.LENGTH_SHORT).show();
     }
 
     private void showPinBookerDialog(@Nullable GeoPoint tappedPoint, @Nullable String prefillName) {
@@ -1831,28 +1962,54 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
 
     private void showChangelogDialog(ChangeType initialFilter) {
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_changelog, null);
+        TextView apkVersionText = dialogView.findViewById(R.id.changelogApkVersionText);
+        TextView apkDateText = dialogView.findViewById(R.id.changelogApkDateText);
         MaterialButton btnAll = dialogView.findViewById(R.id.btnChangelogAll);
         MaterialButton btnAdded = dialogView.findViewById(R.id.btnChangelogAdded);
         MaterialButton btnUpdated = dialogView.findViewById(R.id.btnChangelogUpdated);
+        MaterialButton btnFixed = dialogView.findViewById(R.id.btnChangelogFixed);
         MaterialButton btnRemoved = dialogView.findViewById(R.id.btnChangelogRemoved);
         RecyclerView changelogRv = dialogView.findViewById(R.id.changelogRecyclerView);
+
+        String versionName = "1.7.0";
+        long buildCode = 8;
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (info.versionName != null) {
+                versionName = info.versionName;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                buildCode = info.getLongVersionCode();
+            } else {
+                buildCode = getLegacyVersionCode(info);
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        apkVersionText.setText("Installed APK: v" + versionName + " (Build " + buildCode + ")");
+        apkDateText.setText("Latest release date: 2026-12-08 • Tap a filter below");
 
         ChangelogAdapter changelogAdapter = new ChangelogAdapter();
         changelogRv.setLayoutManager(new LinearLayoutManager(this));
         changelogRv.setAdapter(changelogAdapter);
 
-        btnAll.setOnClickListener(v -> applyChangelogFilter(ChangeType.ALL, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
-        btnAdded.setOnClickListener(v -> applyChangelogFilter(ChangeType.ADDED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
-        btnUpdated.setOnClickListener(v -> applyChangelogFilter(ChangeType.UPDATED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
-        btnRemoved.setOnClickListener(v -> applyChangelogFilter(ChangeType.REMOVED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
+        btnAll.setOnClickListener(v -> applyChangelogFilter(ChangeType.ALL, changelogAdapter, btnAll, btnAdded, btnUpdated, btnFixed, btnRemoved));
+        btnAdded.setOnClickListener(v -> applyChangelogFilter(ChangeType.ADDED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnFixed, btnRemoved));
+        btnUpdated.setOnClickListener(v -> applyChangelogFilter(ChangeType.UPDATED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnFixed, btnRemoved));
+        btnFixed.setOnClickListener(v -> applyChangelogFilter(ChangeType.FIXED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnFixed, btnRemoved));
+        btnRemoved.setOnClickListener(v -> applyChangelogFilter(ChangeType.REMOVED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnFixed, btnRemoved));
 
-        applyChangelogFilter(initialFilter, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved);
+        applyChangelogFilter(initialFilter, changelogAdapter, btnAll, btnAdded, btnUpdated, btnFixed, btnRemoved);
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("What's New in Riders Helper")
+                .setTitle("APK Version & Release History")
                 .setView(dialogView)
                 .setPositiveButton("Close", null)
                 .show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long getLegacyVersionCode(PackageInfo info) {
+        return info.versionCode;
     }
 
     private void applyChangelogFilter(
@@ -1861,12 +2018,14 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             MaterialButton btnAll,
             MaterialButton btnAdded,
             MaterialButton btnUpdated,
+            MaterialButton btnFixed,
             MaterialButton btnRemoved
     ) {
         adapter.submitData(ChangelogProvider.getEntries(type));
         btnAll.setAlpha(type == ChangeType.ALL ? 1.0f : 0.55f);
         btnAdded.setAlpha(type == ChangeType.ADDED ? 1.0f : 0.55f);
         btnUpdated.setAlpha(type == ChangeType.UPDATED ? 1.0f : 0.55f);
+        btnFixed.setAlpha(type == ChangeType.FIXED ? 1.0f : 0.55f);
         btnRemoved.setAlpha(type == ChangeType.REMOVED ? 1.0f : 0.55f);
     }
 

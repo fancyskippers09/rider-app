@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Renders categorized Added / Updated / Removed release notes inside the What's New dialog.
+ * Renders categorized Added / Updated / Fixed / Removed release notes with version and date.
  */
 public class ChangelogAdapter extends RecyclerView.Adapter<ChangelogAdapter.ChangelogViewHolder> {
 
@@ -48,6 +48,7 @@ public class ChangelogAdapter extends RecyclerView.Adapter<ChangelogAdapter.Chan
     static class ChangelogViewHolder extends RecyclerView.ViewHolder {
         private final TextView typeBadge;
         private final TextView versionText;
+        private final TextView dateText;
         private final TextView titleText;
         private final TextView descText;
 
@@ -55,6 +56,7 @@ public class ChangelogAdapter extends RecyclerView.Adapter<ChangelogAdapter.Chan
             super(itemView);
             typeBadge = itemView.findViewById(R.id.changelogTypeBadge);
             versionText = itemView.findViewById(R.id.changelogVersionText);
+            dateText = itemView.findViewById(R.id.changelogDateText);
             titleText = itemView.findViewById(R.id.changelogTitleText);
             descText = itemView.findViewById(R.id.changelogDescText);
         }
@@ -71,6 +73,11 @@ public class ChangelogAdapter extends RecyclerView.Adapter<ChangelogAdapter.Chan
                         ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_soft));
                 typeBadge.setTextColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_dark));
+            } else if (entry.type == ChangeType.FIXED) {
+                typeBadge.setBackgroundColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.fair_orange_soft));
+                typeBadge.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.fair_orange));
             } else {
                 typeBadge.setBackgroundColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.expense_red_soft));
@@ -79,6 +86,7 @@ public class ChangelogAdapter extends RecyclerView.Adapter<ChangelogAdapter.Chan
             }
 
             versionText.setText(entry.version);
+            dateText.setText(entry.date);
             titleText.setText(entry.title);
             descText.setText(entry.description);
         }
