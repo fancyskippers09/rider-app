@@ -1,15 +1,13 @@
-# Angkas Rider Calc (Rider App)
+# Riders Helper
 
-Offline-first Android companion app to help Angkas riders calculate and track their daily earnings, commission deductions, tips, and expenses.
+Offline-first Android companion app for motorcycle ride-hailing riders to track daily earnings, run a floating overlay bubble over the Angkas app, and view a demand heatmap of high-booking areas and pinned pickup spots.
 
 ## Features
 
-- **Net Take-Home Profit Dashboard:** Automatically calculates Gross Fares, Platform Commission (editable, default `20%`), Tips/Bonuses, Expenses, and final Net Take-Home Profit (`₱`).
-- **Daily Goal Progress:** Set your daily target earnings (default `₱1,500`) and track progress live.
-- **Quick Ride Logger:** Log rides in seconds using quick fare chips (`₱60`–`₱300`), tips, Cash vs. Cashless/Wallet payment tracking, and optional route notes.
-- **Expense Tracker:** Log Fuel, Food, Load/Data, Maintenance, or Other daily costs.
-- **Quick Calculator:** Instant earnings estimator to test gross fares, commission %, tips, and fuel expenses without saving an entry.
-- **History & Share:** Review past daily totals and share a formatted daily earnings summary.
+- **Floating Overlay Bubble (`Bubble On`):** Runs as a persistent draggable bubble on top of other apps (such as Angkas) so you can view live Net Take-Home Profit and log `+₱60` / `+₱100` / `+₱150` / `+₱200` rides or `-₱100 Fuel` in one tap without leaving your ride app.
+- **Daily Earnings Calculator:** Tracks Gross Fares, editable Platform Commission (`20%` default), Tips/Bonuses, Daily Expenses, Cash vs. Cashless breakdown, and Daily Goal progress (`₱1,500` default).
+- **Map & Demand Heatmap (`Heatmap` tab):** Interactive OpenStreetMap view showing time-of-day weighted Metro Manila rush hubs/places alongside your own pinned booker/pickup spots. *(Note: estimated commuter hotspots and user-pinned spots are used because private live Angkas server booking feeds are not publicly accessible.)*
+- **History & Share:** Review past daily totals and share formatted daily summaries.
 
 ## Build APK Locally
 

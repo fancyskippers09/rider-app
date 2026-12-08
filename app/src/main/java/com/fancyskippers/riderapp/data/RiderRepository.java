@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import com.fancyskippers.riderapp.model.DailySummary;
 import com.fancyskippers.riderapp.model.ExpenseEntry;
+import com.fancyskippers.riderapp.model.HotspotZone;
 import com.fancyskippers.riderapp.model.RideEntry;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,6 +22,7 @@ public class RiderRepository {
     private static final String PREFS_NAME = "angkas_rider_earnings_prefs";
     private static final String KEY_RIDES = "rides_json";
     private static final String KEY_EXPENSES = "expenses_json";
+    private static final String KEY_BOOKER_PINS = "booker_pins_json";
     private static final String KEY_COMMISSION_RATE = "commission_rate";
     private static final String KEY_DAILY_GOAL = "daily_goal";
 
@@ -211,6 +213,47 @@ public class RiderRepository {
             summaries.add(calculateSummary(key));
         }
         return summaries;
+    }
+
+    public List<HotspotZone> getBookerPins() {
+        List<HotspotZone> pins = new ArrayList<>();
+        String raw = prefs.getString(KEY_BOOKER_PINS, "[]");
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int i = 0; i < array.length(); i++) {
+                pins.add(HotspotZone.fromJson(array.getJSONObject(i)));
+            }
+        } catch (JSONException ignored) {
+        }
+        return pins;
+    }
+
+    public void addBookerPin(HotspotZone pin) {
+        List<HotspotZone> all = getBookerPins();
+        all.add(0, pin);
+        saveBookerPins(all);
+    }
+
+    public void deleteBookerPin(String pinId) {
+        List<HotspotZone> all = getBookerPins();
+        List<HotspotZone> kept = new ArrayList<>();
+        for (HotspotZone zone : all) {
+            if (!zone.getId().equals(pinId)) {
+                kept.add(zone);
+            }
+        }
+        saveBookerPins(kept);
+    }
+
+    private void saveBookerPins(List<HotspotZone> pins) {
+        JSONArray array = new JSONArray();
+        for (HotspotZone zone : pins) {
+            try {
+                array.put(zone.toJson());
+            } catch (JSONException ignored) {
+            }
+        }
+        prefs.edit().putString(KEY_BOOKER_PINS, array.toString()).apply();
     }
 
     private void saveRides(List<RideEntry> rides) {

@@ -60,7 +60,7 @@ public final class CurrencyFormatter {
 
     public static String buildShareSummary(DailySummary summary, double dailyGoal) {
         int pct = dailyGoal > 0 ? (int) Math.round((summary.getNetProfit() / dailyGoal) * 100.0) : 0;
-        return "Angkas Rider Daily Summary - " + formatDisplayDate(summary.getDateKey()) + "\n"
+        return "Riders Helper Daily Summary - " + formatDisplayDate(summary.getDateKey()) + "\n"
                 + "Trips Completed: " + summary.getRideCount() + "\n"
                 + "Gross Fares: " + formatPeso(summary.getTotalGross()) + "\n"
                 + "Commission Deducted: -" + formatPeso(summary.getTotalCommission()) + "\n"
