@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.location.Location;
+import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +23,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -36,46 +39,48 @@ import com.fancyskippers.riderapp.service.FloatingBubbleService;
 import com.fancyskippers.riderapp.ui.ActivityAdapter;
 import com.fancyskippers.riderapp.ui.HeatmapOverlay;
 import com.fancyskippers.riderapp.ui.HistoryAdapter;
+import com.fancyskippers.riderapp.ui.HotspotCardAdapter;
 import com.fancyskippers.riderapp.util.CurrencyFormatter;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
-import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.textfield.TextInputEditText;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.osmdroid.config.Configuration;
+import org.osmdroid.events.MapEventsReceiver;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
+import org.osmdroid.views.overlay.MapEventsOverlay;
 import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
+import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 
 /**
- * Main Riders Helper dashboard: daily earnings calculator, floating overlay bubble, and demand heatmap.
+ * Main Riders Helper dashboard: earnings tracker, floating bubble, history, and live-GPS demand heatmap.
  */
 public class MainActivity extends AppCompatActivity implements ActivityAdapter.DeleteListener {
-
-    private static final int TAB_TODAY = 0;
-    private static final int TAB_HISTORY = 1;
-    private static final int TAB_HEATMAP = 2;
 
     private static final GeoPoint METRO_MANILA_CENTER = new GeoPoint(14.5764, 121.0450);
 
     private RiderRepository repository;
     private ActivityAdapter activityAdapter;
     private HistoryAdapter historyAdapter;
+    private HotspotCardAdapter hotspotCardAdapter;
 
-    private View summaryHeroCard;
-    private View actionButtonsRow;
-    private View listContainer;
+    private View dashboardContainer;
     private View heatmapContainer;
+    private View historyContainer;
 
     private TextView headerDateText;
+    private TextView btnSettings;
     private TextView tripsBadgeText;
     private TextView netProfitText;
     private LinearProgressIndicator goalProgressBar;
@@ -86,24 +91,65 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     private TextView tipsText;
     private TextView expensesText;
     private TextView paymentBreakdownText;
-    private TextView emptyStateText;
+    private TextView emptyTodayText;
+    private TextView emptyHistoryText;
+    private TextView historyTotalNetText;
+    private TextView historyTotalsMetaText;
     private TextView heatmapWindowBanner;
+    private TextView gpsStatusText;
+    private TextView gpsBadgeText;
     private MaterialButton btnClearToday;
     private MaterialButton btnToggleBubble;
-    private RecyclerView recyclerView;
-    private TabLayout tabLayout;
+    private RecyclerView todayRecyclerView;
+    private RecyclerView historyRecyclerView;
+    private RecyclerView hotspotRecyclerView;
+    private BottomNavigationView bottomNavigation;
     private ChipGroup chipGroupMapFilter;
     private MapView mapView;
     private HeatmapOverlay heatmapOverlay;
+    private MyLocationNewOverlay myLocationOverlay;
+    private MapEventsOverlay mapEventsOverlay;
 
-    private int activeTab = TAB_TODAY;
+    private int activeNavId = R.id.nav_dashboard;
     private boolean mapInitialized = false;
+    private boolean autoCenteredOnGps = false;
     private boolean pendingStartBubbleAfterPermission = false;
+    private boolean locationUpdatesActive = false;
+    @Nullable
+    private Location latestLocation;
 
     private final BroadcastReceiver dataUpdateReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             refreshUi();
+        }
+    };
+
+    private final LocationListener gpsListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(@NonNull Location location) {
+            latestLocation = location;
+            updateGpsBanner();
+            if (activeNavId == R.id.nav_heatmap) {
+                if (!autoCenteredOnGps && mapView != null) {
+                    autoCenteredOnGps = true;
+                    mapView.getController().animateTo(
+                            new GeoPoint(location.getLatitude(), location.getLongitude()));
+                    mapView.getController().setZoom(14.8);
+                }
+                refreshHotspotCardsOnly();
+            }
+        }
+
+        @Override
+        public void onProviderEnabled(@NonNull String provider) {
+            startLiveLocationIfPermitted();
+            updateGpsBanner();
+        }
+
+        @Override
+        public void onProviderDisabled(@NonNull String provider) {
+            updateGpsBanner();
         }
     };
 
@@ -119,19 +165,22 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
             });
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-                // Start the service regardless; notification stays hidden only if user denied permission.
-                launchFloatingBubbleService();
-            });
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted ->
+                    launchFloatingBubbleService());
 
     private final ActivityResultLauncher<String[]> locationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
                 Boolean fine = result.get(Manifest.permission.ACCESS_FINE_LOCATION);
                 Boolean coarse = result.get(Manifest.permission.ACCESS_COARSE_LOCATION);
                 if (Boolean.TRUE.equals(fine) || Boolean.TRUE.equals(coarse)) {
-                    centerMapOnUserLocation();
+                    enableAndCenterMyLocation();
                 } else {
-                    Toast.makeText(this, "Location permission denied; showing Metro Manila.", Toast.LENGTH_SHORT).show();
+                    updateGpsBanner();
+                    Toast.makeText(
+                            this,
+                            "Allow Location permission to show your live position on the heatmap.",
+                            Toast.LENGTH_SHORT
+                    ).show();
                 }
             });
 
@@ -143,7 +192,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
 
         repository = new RiderRepository(this);
         bindViews();
-        setupRecyclerView();
+        setupRecyclerViews();
         setupActions();
         setupMap();
         refreshUi();
@@ -167,11 +216,18 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         if (mapView != null) {
             mapView.onResume();
         }
+        if (activeNavId == R.id.nav_heatmap) {
+            startLiveLocationIfPermitted();
+        }
         refreshUi();
     }
 
     @Override
     protected void onPause() {
+        stopLiveLocationUpdates();
+        if (myLocationOverlay != null) {
+            myLocationOverlay.disableMyLocation();
+        }
         if (mapView != null) {
             mapView.onPause();
         }
@@ -188,12 +244,12 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     }
 
     private void bindViews() {
-        summaryHeroCard = findViewById(R.id.summaryHeroCard);
-        actionButtonsRow = findViewById(R.id.actionButtonsRow);
-        listContainer = findViewById(R.id.listContainer);
+        dashboardContainer = findViewById(R.id.dashboardContainer);
         heatmapContainer = findViewById(R.id.heatmapContainer);
+        historyContainer = findViewById(R.id.historyContainer);
 
         headerDateText = findViewById(R.id.headerDateText);
+        btnSettings = findViewById(R.id.btnSettings);
         tripsBadgeText = findViewById(R.id.tripsBadgeText);
         netProfitText = findViewById(R.id.netProfitText);
         goalProgressBar = findViewById(R.id.goalProgressBar);
@@ -204,50 +260,55 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         tipsText = findViewById(R.id.tipsText);
         expensesText = findViewById(R.id.expensesText);
         paymentBreakdownText = findViewById(R.id.paymentBreakdownText);
-        emptyStateText = findViewById(R.id.emptyStateText);
+        emptyTodayText = findViewById(R.id.emptyTodayText);
+        emptyHistoryText = findViewById(R.id.emptyHistoryText);
+        historyTotalNetText = findViewById(R.id.historyTotalNetText);
+        historyTotalsMetaText = findViewById(R.id.historyTotalsMetaText);
         heatmapWindowBanner = findViewById(R.id.heatmapWindowBanner);
+        gpsStatusText = findViewById(R.id.gpsStatusText);
+        gpsBadgeText = findViewById(R.id.gpsBadgeText);
         btnClearToday = findViewById(R.id.btnClearToday);
         btnToggleBubble = findViewById(R.id.btnToggleBubble);
-        recyclerView = findViewById(R.id.recyclerView);
-        tabLayout = findViewById(R.id.tabLayout);
+        todayRecyclerView = findViewById(R.id.todayRecyclerView);
+        historyRecyclerView = findViewById(R.id.historyRecyclerView);
+        hotspotRecyclerView = findViewById(R.id.hotspotRecyclerView);
+        bottomNavigation = findViewById(R.id.bottomNavigation);
         chipGroupMapFilter = findViewById(R.id.chipGroupMapFilter);
         mapView = findViewById(R.id.mapView);
     }
 
-    private void setupRecyclerView() {
+    private void setupRecyclerViews() {
         activityAdapter = new ActivityAdapter(this);
+        todayRecyclerView.setLayoutManager(new LinearLayoutManager(this));
+        todayRecyclerView.setAdapter(activityAdapter);
+
         historyAdapter = new HistoryAdapter();
-        recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        recyclerView.setAdapter(activityAdapter);
+        historyRecyclerView.setLayoutManager(new LinearLayoutManager(this));
+        historyRecyclerView.setAdapter(historyAdapter);
+
+        hotspotCardAdapter = new HotspotCardAdapter(this::focusMapOnZone);
+        hotspotRecyclerView.setLayoutManager(
+                new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        hotspotRecyclerView.setAdapter(hotspotCardAdapter);
     }
 
     private void setupActions() {
         findViewById(R.id.btnAddRide).setOnClickListener(v -> showAddRideDialog());
         findViewById(R.id.btnAddExpense).setOnClickListener(v -> showAddExpenseDialog());
         findViewById(R.id.btnQuickCalc).setOnClickListener(v -> showQuickCalcDialog());
-        findViewById(R.id.btnSettings).setOnClickListener(v -> showSettingsDialog());
+        btnSettings.setOnClickListener(v -> showSettingsDialog());
         findViewById(R.id.btnShare).setOnClickListener(v -> shareDailySummary());
         btnToggleBubble.setOnClickListener(v -> toggleFloatingBubble());
         btnClearToday.setOnClickListener(v -> confirmClearToday());
 
-        findViewById(R.id.btnMyLocation).setOnClickListener(v -> requestAndCenterLocation());
-        findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog());
+        findViewById(R.id.btnMyLocation).setOnClickListener(v -> handleMyLocationClick());
+        findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog(null));
         chipGroupMapFilter.setOnCheckedStateChangeListener((group, checkedIds) -> renderHeatmap());
 
-        tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-            @Override
-            public void onTabSelected(TabLayout.Tab tab) {
-                activeTab = tab.getPosition();
-                updateTabVisibility();
-            }
-
-            @Override
-            public void onTabUnselected(TabLayout.Tab tab) {
-            }
-
-            @Override
-            public void onTabReselected(TabLayout.Tab tab) {
-            }
+        bottomNavigation.setOnItemSelectedListener(item -> {
+            activeNavId = item.getItemId();
+            updateActiveSection();
+            return true;
         });
     }
 
@@ -257,36 +318,66 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         }
         mapView.setTileSource(TileSourceFactory.MAPNIK);
         mapView.setMultiTouchControls(true);
-        mapView.getController().setZoom(12.2);
+        mapView.getController().setZoom(12.5);
         mapView.getController().setCenter(METRO_MANILA_CENTER);
 
         heatmapOverlay = new HeatmapOverlay();
+
+        GpsMyLocationProvider provider = new GpsMyLocationProvider(this);
+        myLocationOverlay = new MyLocationNewOverlay(provider, mapView);
+        myLocationOverlay.setDrawAccuracyEnabled(true);
+
+        mapEventsOverlay = new MapEventsOverlay(new MapEventsReceiver() {
+            @Override
+            public boolean singleTapConfirmedHelper(GeoPoint p) {
+                return false;
+            }
+
+            @Override
+            public boolean longPressHelper(GeoPoint p) {
+                showPinBookerDialog(p);
+                return true;
+            }
+        });
         mapInitialized = true;
     }
 
-    private void updateTabVisibility() {
-        boolean isHeatmap = activeTab == TAB_HEATMAP;
-        summaryHeroCard.setVisibility(isHeatmap ? View.GONE : View.VISIBLE);
-        actionButtonsRow.setVisibility(isHeatmap ? View.GONE : View.VISIBLE);
-        listContainer.setVisibility(isHeatmap ? View.GONE : View.VISIBLE);
-        heatmapContainer.setVisibility(isHeatmap ? View.VISIBLE : View.GONE);
+    private void updateActiveSection() {
+        dashboardContainer.setVisibility(activeNavId == R.id.nav_dashboard ? View.VISIBLE : View.GONE);
+        heatmapContainer.setVisibility(activeNavId == R.id.nav_heatmap ? View.VISIBLE : View.GONE);
+        historyContainer.setVisibility(activeNavId == R.id.nav_history ? View.VISIBLE : View.GONE);
 
-        if (isHeatmap) {
-            btnClearToday.setVisibility(View.INVISIBLE);
-            renderHeatmap();
+        if (activeNavId == R.id.nav_heatmap) {
+            onEnterHeatmapTab();
+        } else if (activeNavId == R.id.nav_history) {
+            refreshHistory();
         } else {
-            recyclerView.setAdapter(activeTab == TAB_HISTORY ? historyAdapter : activityAdapter);
-            refreshList();
+            refreshDashboard();
+            refreshTodayList();
         }
+    }
+
+    private void onEnterHeatmapTab() {
+        if (!hasLocationPermission()) {
+            locationPermissionLauncher.launch(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            });
+        } else {
+            startLiveLocationIfPermitted();
+        }
+        renderHeatmap();
+        updateGpsBanner();
     }
 
     private void refreshUi() {
         refreshDashboard();
+        refreshTodayList();
+        refreshHistory();
         updateBubbleButtonState();
-        if (activeTab == TAB_HEATMAP) {
+        if (activeNavId == R.id.nav_heatmap) {
             renderHeatmap();
-        } else {
-            refreshList();
+            updateGpsBanner();
         }
         syncBubbleIfRunning();
     }
@@ -298,6 +389,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         double commissionRate = repository.getCommissionRate();
 
         headerDateText.setText(CurrencyFormatter.formatDisplayDate(today));
+        btnSettings.setText(String.format(Locale.US, "%.0f%% • Goal ₱%.0f ✎", commissionRate, dailyGoal));
 
         String tripsLabel = summary.getRideCount() == 1 ? "1 trip" : summary.getRideCount() + " trips";
         tripsBadgeText.setText(tripsLabel);
@@ -328,17 +420,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         );
     }
 
-    private void refreshList() {
-        if (activeTab == TAB_HISTORY) {
-            List<DailySummary> history = repository.getAllDaySummaries();
-            historyAdapter.submitData(history);
-            btnClearToday.setVisibility(View.INVISIBLE);
-            boolean isEmpty = history.isEmpty();
-            emptyStateText.setText(R.string.empty_history);
-            emptyStateText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
-            return;
-        }
-
+    private void refreshTodayList() {
         String today = CurrencyFormatter.todayDateKey();
         List<RideEntry> rides = repository.getRidesForDate(today);
         List<ExpenseEntry> expenses = repository.getExpensesForDate(today);
@@ -346,19 +428,29 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
 
         boolean isEmpty = rides.isEmpty() && expenses.isEmpty();
         btnClearToday.setVisibility(isEmpty ? View.INVISIBLE : View.VISIBLE);
-        emptyStateText.setText(R.string.empty_today);
-        emptyStateText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+        emptyTodayText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
     }
 
-    private void renderHeatmap() {
-        if (!mapInitialized || mapView == null) {
-            return;
-        }
-        heatmapWindowBanner.setText(
-                HotspotDataProvider.getCurrentWindowLabel()
-                        + " • Estimated rush zones + your pinned booker spots"
-        );
+    private void refreshHistory() {
+        List<DailySummary> history = repository.getAllDaySummaries();
+        historyAdapter.submitData(history);
+        emptyHistoryText.setVisibility(history.isEmpty() ? View.VISIBLE : View.GONE);
 
+        double totalNet = 0.0;
+        int totalTrips = 0;
+        for (DailySummary day : history) {
+            totalNet += day.getNetProfit();
+            totalTrips += day.getRideCount();
+        }
+        historyTotalNetText.setText(CurrencyFormatter.formatPeso(totalNet));
+        String dayWord = history.size() == 1 ? "day" : "days";
+        String tripWord = totalTrips == 1 ? "trip" : "trips";
+        historyTotalsMetaText.setText(
+                history.size() + " " + dayWord + " tracked • " + totalTrips + " total " + tripWord
+        );
+    }
+
+    private List<HotspotZone> getFilteredZones() {
         int filterId = chipGroupMapFilter.getCheckedChipId();
         boolean includeHotspots = filterId != R.id.chipFilterPins;
         boolean includeUserPins = filterId != R.id.chipFilterHotspots;
@@ -370,9 +462,22 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         if (includeUserPins) {
             visibleZones.addAll(repository.getBookerPins());
         }
+        return visibleZones;
+    }
 
+    private void renderHeatmap() {
+        if (!mapInitialized || mapView == null) {
+            return;
+        }
+        heatmapWindowBanner.setText(
+                HotspotDataProvider.getCurrentWindowLabel() + " • Demand Heatmap"
+        );
+
+        List<HotspotZone> visibleZones = getFilteredZones();
         heatmapOverlay.setZones(visibleZones);
+
         mapView.getOverlays().clear();
+        mapView.getOverlays().add(mapEventsOverlay);
         mapView.getOverlays().add(heatmapOverlay);
 
         for (HotspotZone zone : visibleZones) {
@@ -386,7 +491,26 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
             });
             mapView.getOverlays().add(marker);
         }
+
+        if (myLocationOverlay != null) {
+            mapView.getOverlays().add(myLocationOverlay);
+        }
         mapView.invalidate();
+        hotspotCardAdapter.submitData(visibleZones, getBestCurrentLocation());
+    }
+
+    private void refreshHotspotCardsOnly() {
+        hotspotCardAdapter.submitData(getFilteredZones(), getBestCurrentLocation());
+    }
+
+    private void focusMapOnZone(HotspotZone zone) {
+        if (mapView == null) {
+            return;
+        }
+        GeoPoint point = new GeoPoint(zone.getLatitude(), zone.getLongitude());
+        mapView.getController().animateTo(point);
+        mapView.getController().setZoom(15.2);
+        Toast.makeText(this, zone.getName() + " — " + zone.getPeakInfo(), Toast.LENGTH_SHORT).show();
     }
 
     private void showZoneDetailsDialog(HotspotZone zone) {
@@ -394,12 +518,15 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         String message = zone.getAreaTag()
                 + "\n\nDemand Level: " + demandPct + "%"
                 + "\n" + zone.getPeakInfo()
-                + (zone.isUserLogged() ? "\n\nSource: Your pinned booker spot" : "\n\nSource: Estimated commuter hub");
+                + (zone.isUserLogged()
+                        ? "\n\nSource: Your pinned booker spot"
+                        : "\n\nSource: Estimated commuter hub (live Angkas server data is private)");
 
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
                 .setTitle(zone.getName())
                 .setMessage(message)
-                .setPositiveButton("Close", null);
+                .setPositiveButton("Focus", (d, w) -> focusMapOnZone(zone))
+                .setNeutralButton("Close", null);
 
         if (zone.isUserLogged()) {
             builder.setNegativeButton("Remove Pin", (d, w) -> {
@@ -410,28 +537,131 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         builder.show();
     }
 
-    private void requestAndCenterLocation() {
-        boolean hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+    private boolean hasLocationPermission() {
+        boolean fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
-        boolean hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+        boolean coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
-        if (hasFine || hasCoarse) {
-            centerMapOnUserLocation();
-        } else {
+        return fine || coarse;
+    }
+
+    private boolean isDeviceGpsEnabled() {
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null) {
+            return false;
+        }
+        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        boolean network = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        return gps || network;
+    }
+
+    private void handleMyLocationClick() {
+        if (!hasLocationPermission()) {
             locationPermissionLauncher.launch(new String[]{
                     Manifest.permission.ACCESS_FINE_LOCATION,
                     Manifest.permission.ACCESS_COARSE_LOCATION
             });
+            return;
         }
+        if (!isDeviceGpsEnabled()) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Turn On Device Location?")
+                    .setMessage("Your phone's GPS/Location is currently off. Turn it on to show your blue location dot on the heatmap.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Open Location Settings", (d, w) ->
+                            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                    .show();
+            return;
+        }
+        enableAndCenterMyLocation();
     }
 
     @SuppressLint("MissingPermission")
+    private void startLiveLocationIfPermitted() {
+        if (!hasLocationPermission() || !isDeviceGpsEnabled()) {
+            updateGpsBanner();
+            return;
+        }
+        if (myLocationOverlay != null && !myLocationOverlay.isMyLocationEnabled()) {
+            myLocationOverlay.enableMyLocation();
+            myLocationOverlay.runOnFirstFix(() -> runOnUiThread(() -> {
+                GeoPoint fix = myLocationOverlay.getMyLocation();
+                if (fix != null && !autoCenteredOnGps && activeNavId == R.id.nav_heatmap) {
+                    autoCenteredOnGps = true;
+                    mapView.getController().animateTo(fix);
+                    mapView.getController().setZoom(14.8);
+                    updateGpsBanner();
+                    refreshHotspotCardsOnly();
+                }
+            }));
+        }
+
+        if (!locationUpdatesActive) {
+            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (lm != null) {
+                if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 4000L, 10f, gpsListener);
+                }
+                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                    lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 4000L, 15f, gpsListener);
+                }
+                locationUpdatesActive = true;
+            }
+        }
+        if (latestLocation == null) {
+            latestLocation = getLastKnownLocationSafe();
+        }
+        updateGpsBanner();
+    }
+
+    private void stopLiveLocationUpdates() {
+        if (!locationUpdatesActive) {
+            return;
+        }
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm != null) {
+            lm.removeUpdates(gpsListener);
+        }
+        locationUpdatesActive = false;
+    }
+
+    private void enableAndCenterMyLocation() {
+        startLiveLocationIfPermitted();
+        if (myLocationOverlay != null) {
+            myLocationOverlay.enableFollowLocation();
+        }
+        Location loc = getBestCurrentLocation();
+        if (loc != null) {
+            autoCenteredOnGps = true;
+            GeoPoint point = new GeoPoint(loc.getLatitude(), loc.getLongitude());
+            mapView.getController().animateTo(point);
+            mapView.getController().setZoom(15.2);
+            refreshHotspotCardsOnly();
+        } else {
+            Toast.makeText(this, "Finding your GPS signal...", Toast.LENGTH_SHORT).show();
+        }
+        updateGpsBanner();
+    }
+
+    @Nullable
+    private Location getBestCurrentLocation() {
+        if (latestLocation != null) {
+            return latestLocation;
+        }
+        if (myLocationOverlay != null && myLocationOverlay.getMyLocation() != null) {
+            GeoPoint p = myLocationOverlay.getMyLocation();
+            Location loc = new Location("osmdroid");
+            loc.setLatitude(p.getLatitude());
+            loc.setLongitude(p.getLongitude());
+            return loc;
+        }
+        return getLastKnownLocationSafe();
+    }
+
+    @SuppressLint("MissingPermission")
+    @Nullable
     private Location getLastKnownLocationSafe() {
-        boolean hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED;
-        boolean hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED;
-        if (!hasFine && !hasCoarse) {
+        if (!hasLocationPermission()) {
             return null;
         }
         LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
@@ -448,23 +678,58 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         return best;
     }
 
-    private void centerMapOnUserLocation() {
-        Location loc = getLastKnownLocationSafe();
-        if (loc == null) {
-            Toast.makeText(this, "GPS fix not available yet; showing current map area.", Toast.LENGTH_SHORT).show();
+    private void updateGpsBanner() {
+        if (gpsStatusText == null || gpsBadgeText == null) {
             return;
         }
-        GeoPoint point = new GeoPoint(loc.getLatitude(), loc.getLongitude());
-        mapView.getController().animateTo(point);
-        mapView.getController().setZoom(14.8);
+        if (!hasLocationPermission()) {
+            gpsStatusText.setText("Tap My Location to allow GPS & show blue dot");
+            gpsBadgeText.setText("ALLOW GPS");
+            gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
+            gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_dark));
+            return;
+        }
+        if (!isDeviceGpsEnabled()) {
+            gpsStatusText.setText("Phone GPS is off — tap My Location to turn on");
+            gpsBadgeText.setText("GPS OFF");
+            gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.expense_red_soft));
+            gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.expense_red));
+            return;
+        }
+        Location loc = getBestCurrentLocation();
+        if (loc != null) {
+            gpsStatusText.setText("Your blue dot is live • Nearest spots sorted below");
+            gpsBadgeText.setText("LIVE");
+            gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.profit_green_soft));
+            gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.profit_green));
+        } else {
+            gpsStatusText.setText("Searching for GPS lock • Estimated hotspots shown");
+            gpsBadgeText.setText("SEARCHING");
+            gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
+            gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_dark));
+        }
     }
 
-    private void showPinBookerDialog() {
-        Location gpsLoc = getLastKnownLocationSafe();
+    private void showPinBookerDialog(@Nullable GeoPoint tappedPoint) {
+        Location gpsLoc = tappedPoint == null ? getBestCurrentLocation() : null;
         GeoPoint mapCenter = (GeoPoint) mapView.getMapCenter();
-        double lat = gpsLoc != null ? gpsLoc.getLatitude() : mapCenter.getLatitude();
-        double lon = gpsLoc != null ? gpsLoc.getLongitude() : mapCenter.getLongitude();
-        String locationLabel = gpsLoc != null ? "Using your current GPS location" : "Using current map center";
+
+        double lat;
+        double lon;
+        String locationLabel;
+        if (tappedPoint != null) {
+            lat = tappedPoint.getLatitude();
+            lon = tappedPoint.getLongitude();
+            locationLabel = "Using tapped map spot";
+        } else if (gpsLoc != null) {
+            lat = gpsLoc.getLatitude();
+            lon = gpsLoc.getLongitude();
+            locationLabel = "Using your live GPS location";
+        } else {
+            lat = mapCenter.getLatitude();
+            lon = mapCenter.getLongitude();
+            locationLabel = "Using current map center";
+        }
 
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_pin_booker, null);
         TextInputEditText nameInput = dialogView.findViewById(R.id.inputSpotName);
