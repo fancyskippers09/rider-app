@@ -14,11 +14,26 @@ import java.util.Locale;
 public final class CurrencyFormatter {
     private static final DecimalFormat PESO_FORMAT;
     private static final ThreadLocal<SimpleDateFormat> DATE_KEY_FORMAT =
-            ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd", Locale.US));
+            new ThreadLocal<SimpleDateFormat>() {
+                @Override
+                protected SimpleDateFormat initialValue() {
+                    return new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                }
+            };
     private static final ThreadLocal<SimpleDateFormat> DISPLAY_DATE_FORMAT =
-            ThreadLocal.withInitial(() -> new SimpleDateFormat("EEE, MMM d, yyyy", Locale.US));
+            new ThreadLocal<SimpleDateFormat>() {
+                @Override
+                protected SimpleDateFormat initialValue() {
+                    return new SimpleDateFormat("EEE, MMM d, yyyy", Locale.US);
+                }
+            };
     private static final ThreadLocal<SimpleDateFormat> TIME_FORMAT =
-            ThreadLocal.withInitial(() -> new SimpleDateFormat("h:mm a", Locale.US));
+            new ThreadLocal<SimpleDateFormat>() {
+                @Override
+                protected SimpleDateFormat initialValue() {
+                    return new SimpleDateFormat("h:mm a", Locale.US);
+                }
+            };
 
     static {
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);

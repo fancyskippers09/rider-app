@@ -383,9 +383,10 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             public void handleOnBackPressed() {
                 if (drawerLayout != null && drawerLayout.isDrawerOpen(GravityCompat.START)) {
                     drawerLayout.closeDrawer(GravityCompat.START);
+                } else if (activeNavId != R.id.nav_dashboard) {
+                    bottomNavigation.setSelectedItemId(R.id.nav_dashboard);
                 } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
+                    finish();
                 }
             }
         });
@@ -461,26 +462,34 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         }
 
         Toast.makeText(this, "Searching map for \"" + query + "\"...", Toast.LENGTH_SHORT).show();
+        Geocoder geocoder = new Geocoder(this, new Locale("en", "PH"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocationName(query + ", Philippines", 1, new Geocoder.GeocodeListener() {
+                @Override
+                public void onGeocode(@NonNull List<Address> addresses) {
+                    runOnUiThread(() -> handleGeocodeResult(query, addresses));
+                }
+
+                @Override
+                public void onError(@Nullable String errorMessage) {
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "Search needs internet connection for street lookup.",
+                            Toast.LENGTH_SHORT
+                    ).show());
+                }
+            });
+        } else {
+            runLegacyGeocodeSearch(geocoder, query);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void runLegacyGeocodeSearch(Geocoder geocoder, String query) {
         backgroundExecutor.execute(() -> {
             try {
-                Geocoder geocoder = new Geocoder(this, new Locale("en", "PH"));
                 List<Address> addresses = geocoder.getFromLocationName(query + ", Philippines", 1);
-                runOnUiThread(() -> {
-                    if (addresses == null || addresses.isEmpty()) {
-                        Toast.makeText(this, "Place not found: " + query, Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    Address addr = addresses.get(0);
-                    GeoPoint pt = new GeoPoint(addr.getLatitude(), addr.getLongitude());
-                    mapView.getController().animateTo(pt);
-                    mapView.getController().setZoom(15.2);
-                    new MaterialAlertDialogBuilder(this)
-                            .setTitle("Found: " + query)
-                            .setMessage("Pin this location as a booker/pickup spot on your heatmap?")
-                            .setNegativeButton("Just View", null)
-                            .setPositiveButton("Pin Spot", (d, w) -> showPinBookerDialog(pt, query))
-                            .show();
-                });
+                runOnUiThread(() -> handleGeocodeResult(query, addresses));
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(
                         this,
@@ -489,6 +498,26 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 ).show());
             }
         });
+    }
+
+    private void handleGeocodeResult(String query, @Nullable List<Address> addresses) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (addresses == null || addresses.isEmpty()) {
+            Toast.makeText(this, "Place not found: " + query, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Address addr = addresses.get(0);
+        GeoPoint pt = new GeoPoint(addr.getLatitude(), addr.getLongitude());
+        mapView.getController().animateTo(pt);
+        mapView.getController().setZoom(15.2);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Found: " + query)
+                .setMessage("Pin this location as a booker/pickup spot on your heatmap?")
+                .setNegativeButton("Just View", null)
+                .setPositiveButton("Pin Spot", (d, w) -> showPinBookerDialog(pt, query))
+                .show();
     }
 
     private void hideKeyboard(View view) {
@@ -546,6 +575,16 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         dashboardContainer.setVisibility(activeNavId == R.id.nav_dashboard ? View.VISIBLE : View.GONE);
         heatmapContainer.setVisibility(activeNavId == R.id.nav_heatmap ? View.VISIBLE : View.GONE);
         historyContainer.setVisibility(activeNavId == R.id.nav_history ? View.VISIBLE : View.GONE);
+
+        if (navigationView != null) {
+            if (activeNavId == R.id.nav_heatmap) {
+                navigationView.setCheckedItem(R.id.drawer_heatmap);
+            } else if (activeNavId == R.id.nav_history) {
+                navigationView.setCheckedItem(R.id.drawer_history);
+            } else {
+                navigationView.setCheckedItem(R.id.drawer_earnings);
+            }
+        }
 
         if (activeNavId == R.id.nav_heatmap) {
             onEnterHeatmapTab();
@@ -1544,28 +1583,33 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         changelogRv.setLayoutManager(new LinearLayoutManager(this));
         changelogRv.setAdapter(changelogAdapter);
 
-        Runnable[] applyFilterRef = new Runnable[1];
-        java.util.function.Consumer<ChangeType> selectFilter = type -> {
-            changelogAdapter.submitData(ChangelogProvider.getEntries(type));
-            btnAll.setAlpha(type == ChangeType.ALL ? 1.0f : 0.55f);
-            btnAdded.setAlpha(type == ChangeType.ADDED ? 1.0f : 0.55f);
-            btnUpdated.setAlpha(type == ChangeType.UPDATED ? 1.0f : 0.55f);
-            btnRemoved.setAlpha(type == ChangeType.REMOVED ? 1.0f : 0.55f);
-        };
-        applyFilterRef[0] = () -> selectFilter.accept(initialFilter);
+        btnAll.setOnClickListener(v -> applyChangelogFilter(ChangeType.ALL, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
+        btnAdded.setOnClickListener(v -> applyChangelogFilter(ChangeType.ADDED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
+        btnUpdated.setOnClickListener(v -> applyChangelogFilter(ChangeType.UPDATED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
+        btnRemoved.setOnClickListener(v -> applyChangelogFilter(ChangeType.REMOVED, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved));
 
-        btnAll.setOnClickListener(v -> selectFilter.accept(ChangeType.ALL));
-        btnAdded.setOnClickListener(v -> selectFilter.accept(ChangeType.ADDED));
-        btnUpdated.setOnClickListener(v -> selectFilter.accept(ChangeType.UPDATED));
-        btnRemoved.setOnClickListener(v -> selectFilter.accept(ChangeType.REMOVED));
-
-        applyFilterRef[0].run();
+        applyChangelogFilter(initialFilter, changelogAdapter, btnAll, btnAdded, btnUpdated, btnRemoved);
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle("What's New in Riders Helper")
                 .setView(dialogView)
                 .setPositiveButton("Close", null)
                 .show();
+    }
+
+    private void applyChangelogFilter(
+            ChangeType type,
+            ChangelogAdapter adapter,
+            MaterialButton btnAll,
+            MaterialButton btnAdded,
+            MaterialButton btnUpdated,
+            MaterialButton btnRemoved
+    ) {
+        adapter.submitData(ChangelogProvider.getEntries(type));
+        btnAll.setAlpha(type == ChangeType.ALL ? 1.0f : 0.55f);
+        btnAdded.setAlpha(type == ChangeType.ADDED ? 1.0f : 0.55f);
+        btnUpdated.setAlpha(type == ChangeType.UPDATED ? 1.0f : 0.55f);
+        btnRemoved.setAlpha(type == ChangeType.REMOVED ? 1.0f : 0.55f);
     }
 
     private void writeTextToUri(Uri uri, String content, String successMessage) {

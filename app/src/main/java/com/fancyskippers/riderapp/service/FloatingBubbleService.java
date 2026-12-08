@@ -179,7 +179,8 @@ public class FloatingBubbleService extends Service {
                 .build();
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+    @SuppressLint({"ClickableViewAccessibility", "InflateParams"})
+    @SuppressWarnings("deprecation")
     private void setupOverlayWindow() {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         int windowType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O

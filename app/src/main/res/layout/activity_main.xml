@@ -531,6 +531,7 @@
                         android:background="@android:color/transparent"
                         android:hint="Search area, mall, or city (e.g. BGC, Cebu)..."
                         android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
                         android:inputType="text"
                         android:maxLines="1"
                         android:textColor="@color/text_primary"
@@ -673,6 +674,7 @@
                     <ImageView
                         android:layout_width="10dp"
                         android:layout_height="10dp"
+                        android:contentDescription="@null"
                         android:src="@drawable/dot_green" />
 
                     <TextView
@@ -688,6 +690,7 @@
                     <ImageView
                         android:layout_width="10dp"
                         android:layout_height="10dp"
+                        android:contentDescription="@null"
                         android:src="@drawable/dot_orange" />
 
                     <TextView
@@ -703,6 +706,7 @@
                     <ImageView
                         android:layout_width="10dp"
                         android:layout_height="10dp"
+                        android:contentDescription="@null"
                         android:src="@drawable/dot_red" />
 
                     <TextView
@@ -718,6 +722,7 @@
                     <ImageView
                         android:layout_width="10dp"
                         android:layout_height="10dp"
+                        android:contentDescription="@null"
                         android:src="@drawable/dot_blue" />
 
                     <TextView
