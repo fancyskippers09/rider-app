@@ -15,6 +15,8 @@ public class HotspotZone {
     private final double intensity;
     private final String peakInfo;
     private final boolean userLogged;
+    private final int bookingCount;
+    private final double totalFareLogged;
 
     public HotspotZone(
             String id,
@@ -26,6 +28,21 @@ public class HotspotZone {
             String peakInfo,
             boolean userLogged
     ) {
+        this(id, name, areaTag, latitude, longitude, intensity, peakInfo, userLogged, 1, 0.0);
+    }
+
+    public HotspotZone(
+            String id,
+            String name,
+            String areaTag,
+            double latitude,
+            double longitude,
+            double intensity,
+            String peakInfo,
+            boolean userLogged,
+            int bookingCount,
+            double totalFareLogged
+    ) {
         this.id = id;
         this.name = name;
         this.areaTag = areaTag;
@@ -34,6 +51,8 @@ public class HotspotZone {
         this.intensity = Math.max(0.1, Math.min(1.0, intensity));
         this.peakInfo = peakInfo == null ? "" : peakInfo;
         this.userLogged = userLogged;
+        this.bookingCount = Math.max(1, bookingCount);
+        this.totalFareLogged = Math.max(0.0, totalFareLogged);
     }
 
     public String getId() {
@@ -68,6 +87,29 @@ public class HotspotZone {
         return userLogged;
     }
 
+    public int getBookingCount() {
+        return bookingCount;
+    }
+
+    public double getTotalFareLogged() {
+        return totalFareLogged;
+    }
+
+    public double getAverageFare() {
+        return bookingCount > 0 ? totalFareLogged / bookingCount : 0.0;
+    }
+
+    /** Returns CRITICAL (Red >= 85%), FAIR (Orange 65-84%), or FEW (Green < 65%). */
+    public String getDemandTierLabel() {
+        if (intensity >= 0.85) {
+            return "CRITICAL";
+        }
+        if (intensity >= 0.65) {
+            return "FAIR";
+        }
+        return "FEW";
+    }
+
     public JSONObject toJson() throws JSONException {
         JSONObject obj = new JSONObject();
         obj.put("id", id);
@@ -78,6 +120,8 @@ public class HotspotZone {
         obj.put("intensity", intensity);
         obj.put("peakInfo", peakInfo);
         obj.put("userLogged", userLogged);
+        obj.put("bookingCount", bookingCount);
+        obj.put("totalFareLogged", totalFareLogged);
         return obj;
     }
 
@@ -88,9 +132,11 @@ public class HotspotZone {
                 obj.optString("areaTag", "My Pin"),
                 obj.getDouble("latitude"),
                 obj.getDouble("longitude"),
-                obj.optDouble("intensity", 0.85),
+                obj.optDouble("intensity", 0.55),
                 obj.optString("peakInfo", "Logged pickup spot"),
-                obj.optBoolean("userLogged", true)
+                obj.optBoolean("userLogged", true),
+                obj.optInt("bookingCount", 1),
+                obj.optDouble("totalFareLogged", 0.0)
         );
     }
 }

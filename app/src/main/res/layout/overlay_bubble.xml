@@ -39,7 +39,7 @@
     <!-- Expanded Quick Control Panel -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/bubbleExpandedCard"
-        android:layout_width="270dp"
+        android:layout_width="290dp"
         android:layout_height="wrap_content"
         android:visibility="gone"
         app:cardBackgroundColor="@color/navy_surface"
@@ -116,7 +116,7 @@
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
 
-            <!-- Payment Toggle -->
+            <!-- Payment Toggle + Shift Info -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -125,12 +125,23 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="0dp"
+                    android:id="@+id/bubbleShiftBtn"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Quick Add Ride:"
-                    android:textColor="@color/text_muted"
-                    android:textSize="11sp" />
+                    android:background="@color/navy_card_alt"
+                    android:paddingStart="8dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="4dp"
+                    android:text="Start Shift"
+                    android:textColor="@color/profit_green_soft"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
 
                 <TextView
                     android:id="@+id/bubblePayModeBtn"
@@ -138,9 +149,9 @@
                     android:layout_height="wrap_content"
                     android:background="@color/navy_card_alt"
                     android:paddingStart="8dp"
-                    android:paddingTop="3dp"
+                    android:paddingTop="4dp"
                     android:paddingEnd="8dp"
-                    android:paddingBottom="3dp"
+                    android:paddingBottom="4dp"
                     android:text="Mode: CASH"
                     android:textColor="@color/angkas_blue_soft"
                     android:textSize="11sp"
@@ -151,13 +162,13 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
                 <Button
                     android:id="@+id/bubbleRide60"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:backgroundTint="@color/angkas_blue"
@@ -171,7 +182,7 @@
                 <Button
                     android:id="@+id/bubbleRide100"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:backgroundTint="@color/angkas_blue"
@@ -185,7 +196,7 @@
                 <Button
                     android:id="@+id/bubbleRide150"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:backgroundTint="@color/angkas_blue"
@@ -199,7 +210,7 @@
                 <Button
                     android:id="@+id/bubbleRide200"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
                     android:layout_weight="1"
                     android:backgroundTint="@color/angkas_blue"
                     android:insetTop="0dp"
@@ -210,7 +221,80 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- Quick Fuel + Open App Row -->
+            <!-- Custom Fare Stepper Row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@color/navy_card_alt"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <Button
+                    android:id="@+id/bubbleStepMinus10"
+                    android:layout_width="40dp"
+                    android:layout_height="32dp"
+                    android:backgroundTint="@color/navy_surface"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="-10"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/bubbleCustomFareText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="₱80"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/bubbleStepPlus10"
+                    android:layout_width="40dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="4dp"
+                    android:backgroundTint="@color/navy_surface"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="+10"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/bubbleStepPlus50"
+                    android:layout_width="40dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="4dp"
+                    android:backgroundTint="@color/navy_surface"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="+50"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/bubbleLogCustomBtn"
+                    android:layout_width="54dp"
+                    android:layout_height="32dp"
+                    android:backgroundTint="@color/profit_green"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="Add"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Fuel, Pin Spot, Undo -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -220,30 +304,57 @@
                 <Button
                     android:id="@+id/bubbleFuel100"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1.1"
                     android:backgroundTint="@color/expense_red"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:padding="0dp"
-                    android:text="-₱100 Fuel"
+                    android:text="-₱100 Gas"
                     android:textColor="@android:color/white"
                     android:textSize="11sp" />
 
                 <Button
-                    android:id="@+id/bubbleOpenAppBtn"
+                    android:id="@+id/bubblePinSpotBtn"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
+                    android:backgroundTint="@color/angkas_blue_dark"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:padding="0dp"
+                    android:text="+ Pin Spot"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/bubbleUndoBtn"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="0.85"
                     android:backgroundTint="@color/navy_card_alt"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:padding="0dp"
-                    android:text="Open App"
-                    android:textColor="@color/angkas_blue_soft"
+                    android:text="Undo"
+                    android:textColor="@color/warning_amber"
                     android:textSize="11sp" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/bubbleOpenAppBtn"
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:layout_marginTop="6dp"
+                android:backgroundTint="@color/navy_card_alt"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:padding="0dp"
+                android:text="Open Riders Helper"
+                android:textColor="@color/angkas_blue_soft"
+                android:textSize="11sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

@@ -1,5 +1,6 @@
 package com.fancyskippers.riderapp.service;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -7,8 +8,11 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.graphics.PixelFormat;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
@@ -18,10 +22,12 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import com.fancyskippers.riderapp.MainActivity;
 import com.fancyskippers.riderapp.R;
 import com.fancyskippers.riderapp.data.RiderRepository;
@@ -55,10 +61,14 @@ public class FloatingBubbleService extends Service {
     private TextView statsText;
     private TextView subStatsText;
     private TextView payModeBtn;
+    private TextView shiftBtn;
+    private TextView customFareText;
+    private Button undoBtn;
 
     private RiderRepository repository;
     private boolean expanded = false;
     private String quickPaymentMethod = RideEntry.PAYMENT_CASH;
+    private int customFare = 80;
 
     public static boolean isRunning() {
         return running;
@@ -196,6 +206,9 @@ public class FloatingBubbleService extends Service {
         statsText = overlayView.findViewById(R.id.bubbleStatsText);
         subStatsText = overlayView.findViewById(R.id.bubbleSubStatsText);
         payModeBtn = overlayView.findViewById(R.id.bubblePayModeBtn);
+        shiftBtn = overlayView.findViewById(R.id.bubbleShiftBtn);
+        customFareText = overlayView.findViewById(R.id.bubbleCustomFareText);
+        undoBtn = overlayView.findViewById(R.id.bubbleUndoBtn);
 
         attachDragBehavior(collapsedView, true);
         attachDragBehavior(overlayView.findViewById(R.id.bubbleDragHeader), false);
@@ -211,13 +224,23 @@ public class FloatingBubbleService extends Service {
             payModeBtn.setText("Mode: " + quickPaymentMethod);
         });
 
+        shiftBtn.setOnClickListener(v -> toggleShift());
+
         bindQuickRideButton(R.id.bubbleRide60, 60.0);
         bindQuickRideButton(R.id.bubbleRide100, 100.0);
         bindQuickRideButton(R.id.bubbleRide150, 150.0);
         bindQuickRideButton(R.id.bubbleRide200, 200.0);
 
-        overlayView.findViewById(R.id.bubbleFuel100).setOnClickListener(v -> logQuickFuel(100.0));
+        overlayView.findViewById(R.id.bubbleStepMinus10).setOnClickListener(v -> adjustCustomFare(-10));
+        overlayView.findViewById(R.id.bubbleStepPlus10).setOnClickListener(v -> adjustCustomFare(10));
+        overlayView.findViewById(R.id.bubbleStepPlus50).setOnClickListener(v -> adjustCustomFare(50));
+        overlayView.findViewById(R.id.bubbleLogCustomBtn).setOnClickListener(v -> logQuickRide(customFare));
 
+        overlayView.findViewById(R.id.bubbleFuel100).setOnClickListener(v -> logQuickFuel(100.0));
+        overlayView.findViewById(R.id.bubblePinSpotBtn).setOnClickListener(v -> pinCurrentSpotFromBubble());
+        undoBtn.setOnClickListener(v -> undoLastFromBubble());
+
+        updateCustomFareLabel();
         windowManager.addView(overlayView, layoutParams);
     }
 
@@ -272,6 +295,29 @@ public class FloatingBubbleService extends Service {
         refreshOverlayStats();
     }
 
+    private void adjustCustomFare(int delta) {
+        customFare = Math.max(20, customFare + delta);
+        updateCustomFareLabel();
+    }
+
+    private void updateCustomFareLabel() {
+        if (customFareText != null) {
+            customFareText.setText("₱" + customFare);
+        }
+    }
+
+    private void toggleShift() {
+        if (repository.isShiftActive()) {
+            repository.stopShift();
+            Toast.makeText(this, "Shift ended", Toast.LENGTH_SHORT).show();
+        } else {
+            repository.startShift();
+            Toast.makeText(this, "Shift timer started", Toast.LENGTH_SHORT).show();
+        }
+        refreshOverlayStats();
+        sendDataUpdatedBroadcast();
+    }
+
     private void bindQuickRideButton(int buttonId, double fare) {
         overlayView.findViewById(buttonId).setOnClickListener(v -> logQuickRide(fare));
     }
@@ -317,6 +363,56 @@ public class FloatingBubbleService extends Service {
         ).show();
     }
 
+    private void pinCurrentSpotFromBubble() {
+        Location loc = getLastKnownLocationSafe();
+        if (loc == null) {
+            Toast.makeText(
+                    this,
+                    "GPS location unavailable — open Heatmap in app to pin spot.",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+        repository.recordRidePickupSpot("Bubble Pickup Pin", loc.getLatitude(), loc.getLongitude(), 0.0);
+        sendDataUpdatedBroadcast();
+        Toast.makeText(this, "Pinned pickup spot to Heatmap!", Toast.LENGTH_SHORT).show();
+    }
+
+    private void undoLastFromBubble() {
+        String removed = repository.undoLastAction();
+        if (removed == null) {
+            Toast.makeText(this, "Nothing to undo", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        refreshOverlayStats();
+        sendDataUpdatedBroadcast();
+        Toast.makeText(this, "Undid " + removed, Toast.LENGTH_SHORT).show();
+    }
+
+    @SuppressLint("MissingPermission")
+    @Nullable
+    private Location getLastKnownLocationSafe() {
+        boolean fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) {
+            return null;
+        }
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null) {
+            return null;
+        }
+        Location best = null;
+        for (String provider : lm.getProviders(true)) {
+            Location loc = lm.getLastKnownLocation(provider);
+            if (loc != null && (best == null || loc.getAccuracy() < best.getAccuracy())) {
+                best = loc;
+            }
+        }
+        return best;
+    }
+
     private void refreshOverlayStats() {
         if (repository == null || compactNetText == null) {
             return;
@@ -333,10 +429,29 @@ public class FloatingBubbleService extends Service {
                         + " • " + tripsLabel
                         + " (" + Math.max(0, pct) + "%)"
         );
-        subStatsText.setText(
-                "Gross: " + CurrencyFormatter.formatPeso(summary.getTotalGross())
-                        + " • Exp: " + CurrencyFormatter.formatPeso(summary.getTotalExpenses())
-        );
+
+        StringBuilder sub = new StringBuilder();
+        sub.append("Cash pocket: ").append(CurrencyFormatter.formatPeso(summary.getCashInPocket()));
+        if (repository.isShiftActive()) {
+            long elapsedMs = repository.getShiftElapsedMs();
+            double hours = Math.max(elapsedMs / 3_600_000.0, 1.0 / 60.0);
+            double hourlyRate = net / hours;
+            sub.append(" • ").append(CurrencyFormatter.formatDuration(elapsedMs))
+                    .append(" (").append(CurrencyFormatter.formatPeso(hourlyRate)).append("/hr)");
+            shiftBtn.setText("Shift: " + CurrencyFormatter.formatDuration(elapsedMs) + " (Stop)");
+            shiftBtn.setTextColor(ContextCompat.getColor(this, R.color.warning_amber));
+        } else {
+            sub.append(" • Exp: ").append(CurrencyFormatter.formatPeso(summary.getTotalExpenses()));
+            shiftBtn.setText("Start Shift");
+            shiftBtn.setTextColor(ContextCompat.getColor(this, R.color.profit_green_soft));
+        }
+
+        if (repository.isWalletEnabled() && repository.getWalletBalance() < RiderRepository.LOW_WALLET_THRESHOLD) {
+            sub.append(" • LOW WALLET!");
+        }
+        subStatsText.setText(sub.toString());
+        undoBtn.setEnabled(repository.canUndo());
+        undoBtn.setAlpha(repository.canUndo() ? 1.0f : 0.45f);
     }
 
     private void openMainApp() {

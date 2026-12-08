@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.location.Address;
+import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -18,6 +20,8 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,6 +34,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.fancyskippers.riderapp.data.HotspotDataProvider;
+import com.fancyskippers.riderapp.data.HotspotDataProvider.TimeWindow;
 import com.fancyskippers.riderapp.data.RiderRepository;
 import com.fancyskippers.riderapp.model.DailySummary;
 import com.fancyskippers.riderapp.model.ExpenseEntry;
@@ -44,15 +49,24 @@ import com.fancyskippers.riderapp.util.CurrencyFormatter;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.google.android.material.textfield.TextInputEditText;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.osmdroid.config.Configuration;
 import org.osmdroid.events.MapEventsReceiver;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
@@ -64,9 +78,9 @@ import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 
 /**
- * Main Riders Helper dashboard: earnings tracker, floating bubble, history, and live-GPS demand heatmap.
+ * Main Riders Helper dashboard: earnings, wallet, shift timer, floating bubble, and demand heatmap.
  */
-public class MainActivity extends AppCompatActivity implements ActivityAdapter.DeleteListener {
+public class MainActivity extends AppCompatActivity implements ActivityAdapter.EntryActionListener {
 
     private static final GeoPoint METRO_MANILA_CENTER = new GeoPoint(14.5764, 121.0450);
 
@@ -74,6 +88,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     private ActivityAdapter activityAdapter;
     private HistoryAdapter historyAdapter;
     private HotspotCardAdapter hotspotCardAdapter;
+    private final ExecutorService backgroundExecutor = Executors.newSingleThreadExecutor();
 
     private View dashboardContainer;
     private View heatmapContainer;
@@ -81,6 +96,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
 
     private TextView headerDateText;
     private TextView btnSettings;
+    private TextView btnShiftToggle;
+    private TextView btnWalletStatus;
     private TextView tripsBadgeText;
     private TextView netProfitText;
     private LinearProgressIndicator goalProgressBar;
@@ -98,6 +115,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     private TextView heatmapWindowBanner;
     private TextView gpsStatusText;
     private TextView gpsBadgeText;
+    private EditText inputMapSearch;
+    private TextView btnClearMapSearch;
     private MaterialButton btnClearToday;
     private MaterialButton btnToggleBubble;
     private RecyclerView todayRecyclerView;
@@ -105,12 +124,15 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     private RecyclerView hotspotRecyclerView;
     private BottomNavigationView bottomNavigation;
     private ChipGroup chipGroupMapFilter;
+    private ChipGroup chipGroupTimeWindow;
     private MapView mapView;
     private HeatmapOverlay heatmapOverlay;
     private MyLocationNewOverlay myLocationOverlay;
     private MapEventsOverlay mapEventsOverlay;
 
     private int activeNavId = R.id.nav_dashboard;
+    private TimeWindow selectedTimeWindow = TimeWindow.NOW;
+    private String searchQuery = "";
     private boolean mapInitialized = false;
     private boolean autoCenteredOnGps = false;
     private boolean pendingStartBubbleAfterPermission = false;
@@ -184,6 +206,31 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                 }
             });
 
+    private final ActivityResultLauncher<String> exportCsvLauncher =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("text/csv"), uri -> {
+                if (uri != null) {
+                    writeTextToUri(uri, repository.exportCsv(), "CSV exported successfully");
+                }
+            });
+
+    private final ActivityResultLauncher<String> exportBackupLauncher =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), uri -> {
+                if (uri != null) {
+                    try {
+                        writeTextToUri(uri, repository.exportBackupJson(), "Backup JSON saved");
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Failed to build backup", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<String[]> importBackupLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) {
+                    restoreBackupFromUri(uri);
+                }
+            });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -243,6 +290,12 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         super.onStop();
     }
 
+    @Override
+    protected void onDestroy() {
+        backgroundExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
     private void bindViews() {
         dashboardContainer = findViewById(R.id.dashboardContainer);
         heatmapContainer = findViewById(R.id.heatmapContainer);
@@ -250,6 +303,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
 
         headerDateText = findViewById(R.id.headerDateText);
         btnSettings = findViewById(R.id.btnSettings);
+        btnShiftToggle = findViewById(R.id.btnShiftToggle);
+        btnWalletStatus = findViewById(R.id.btnWalletStatus);
         tripsBadgeText = findViewById(R.id.tripsBadgeText);
         netProfitText = findViewById(R.id.netProfitText);
         goalProgressBar = findViewById(R.id.goalProgressBar);
@@ -267,6 +322,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         heatmapWindowBanner = findViewById(R.id.heatmapWindowBanner);
         gpsStatusText = findViewById(R.id.gpsStatusText);
         gpsBadgeText = findViewById(R.id.gpsBadgeText);
+        inputMapSearch = findViewById(R.id.inputMapSearch);
+        btnClearMapSearch = findViewById(R.id.btnClearMapSearch);
         btnClearToday = findViewById(R.id.btnClearToday);
         btnToggleBubble = findViewById(R.id.btnToggleBubble);
         todayRecyclerView = findViewById(R.id.todayRecyclerView);
@@ -274,6 +331,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         hotspotRecyclerView = findViewById(R.id.hotspotRecyclerView);
         bottomNavigation = findViewById(R.id.bottomNavigation);
         chipGroupMapFilter = findViewById(R.id.chipGroupMapFilter);
+        chipGroupTimeWindow = findViewById(R.id.chipGroupTimeWindow);
         mapView = findViewById(R.id.mapView);
     }
 
@@ -293,17 +351,26 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     }
 
     private void setupActions() {
-        findViewById(R.id.btnAddRide).setOnClickListener(v -> showAddRideDialog());
-        findViewById(R.id.btnAddExpense).setOnClickListener(v -> showAddExpenseDialog());
+        findViewById(R.id.btnAddRide).setOnClickListener(v -> showRideDialog(null));
+        findViewById(R.id.btnAddExpense).setOnClickListener(v -> showExpenseDialog(null));
         findViewById(R.id.btnQuickCalc).setOnClickListener(v -> showQuickCalcDialog());
         btnSettings.setOnClickListener(v -> showSettingsDialog());
+        btnShiftToggle.setOnClickListener(v -> toggleShiftFromDashboard());
+        btnWalletStatus.setOnClickListener(v -> showWalletDialog());
         findViewById(R.id.btnShare).setOnClickListener(v -> shareDailySummary());
         btnToggleBubble.setOnClickListener(v -> toggleFloatingBubble());
         btnClearToday.setOnClickListener(v -> confirmClearToday());
 
         findViewById(R.id.btnMyLocation).setOnClickListener(v -> handleMyLocationClick());
-        findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog(null));
+        findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog(null, null));
+
         chipGroupMapFilter.setOnCheckedStateChangeListener((group, checkedIds) -> renderHeatmap());
+        chipGroupTimeWindow.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            selectedTimeWindow = resolveSelectedTimeWindow();
+            renderHeatmap();
+        });
+
+        setupMapSearch();
 
         bottomNavigation.setOnItemSelectedListener(item -> {
             activeNavId = item.getItemId();
@@ -312,13 +379,117 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         });
     }
 
+    private void setupMapSearch() {
+        inputMapSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                searchQuery = s == null ? "" : s.toString().trim();
+                btnClearMapSearch.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+                renderHeatmap();
+            }
+        });
+
+        inputMapSearch.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                executeMapSearch();
+                return true;
+            }
+            return false;
+        });
+
+        findViewById(R.id.btnMapSearch).setOnClickListener(v -> executeMapSearch());
+        btnClearMapSearch.setOnClickListener(v -> {
+            inputMapSearch.setText("");
+            hideKeyboard(inputMapSearch);
+        });
+    }
+
+    private void executeMapSearch() {
+        hideKeyboard(inputMapSearch);
+        String query = inputMapSearch.getText() == null ? "" : inputMapSearch.getText().toString().trim();
+        if (query.isEmpty()) {
+            renderHeatmap();
+            return;
+        }
+
+        List<HotspotZone> matches = getFilteredZones();
+        if (!matches.isEmpty()) {
+            focusMapOnZone(matches.get(0));
+            return;
+        }
+
+        if (!Geocoder.isPresent()) {
+            Toast.makeText(this, "No matching hotspot for \"" + query + "\"", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Toast.makeText(this, "Searching map for \"" + query + "\"...", Toast.LENGTH_SHORT).show();
+        backgroundExecutor.execute(() -> {
+            try {
+                Geocoder geocoder = new Geocoder(this, new Locale("en", "PH"));
+                List<Address> addresses = geocoder.getFromLocationName(query + ", Philippines", 1);
+                runOnUiThread(() -> {
+                    if (addresses == null || addresses.isEmpty()) {
+                        Toast.makeText(this, "Place not found: " + query, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    Address addr = addresses.get(0);
+                    GeoPoint pt = new GeoPoint(addr.getLatitude(), addr.getLongitude());
+                    mapView.getController().animateTo(pt);
+                    mapView.getController().setZoom(15.2);
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Found: " + query)
+                            .setMessage("Pin this location as a booker/pickup spot on your heatmap?")
+                            .setNegativeButton("Just View", null)
+                            .setPositiveButton("Pin Spot", (d, w) -> showPinBookerDialog(pt, query))
+                            .show();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(
+                        this,
+                        "Search needs internet connection for street lookup.",
+                        Toast.LENGTH_SHORT
+                ).show());
+            }
+        });
+    }
+
+    private void hideKeyboard(View view) {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
+    }
+
+    private TimeWindow resolveSelectedTimeWindow() {
+        int id = chipGroupTimeWindow.getCheckedChipId();
+        if (id == R.id.chipTimeMorning) {
+            return TimeWindow.MORNING;
+        } else if (id == R.id.chipTimeMidday) {
+            return TimeWindow.MIDDAY;
+        } else if (id == R.id.chipTimeEvening) {
+            return TimeWindow.EVENING;
+        } else if (id == R.id.chipTimeNight) {
+            return TimeWindow.NIGHT;
+        }
+        return TimeWindow.NOW;
+    }
+
     private void setupMap() {
         if (mapView == null) {
             return;
         }
         mapView.setTileSource(TileSourceFactory.MAPNIK);
         mapView.setMultiTouchControls(true);
-        mapView.getController().setZoom(12.5);
+        mapView.getController().setZoom(12.3);
         mapView.getController().setCenter(METRO_MANILA_CENTER);
 
         heatmapOverlay = new HeatmapOverlay();
@@ -335,7 +506,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
 
             @Override
             public boolean longPressHelper(GeoPoint p) {
-                showPinBookerDialog(p);
+                showPinBookerDialog(p, null);
                 return true;
             }
         });
@@ -414,10 +585,39 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         tipsText.setText("+" + CurrencyFormatter.formatPeso(summary.getTotalTips()));
         expensesText.setText("-" + CurrencyFormatter.formatPeso(summary.getTotalExpenses()));
         paymentBreakdownText.setText(
-                "Cash: " + CurrencyFormatter.formatPeso(summary.getCashCollected())
+                "Cash pocket: " + CurrencyFormatter.formatPeso(summary.getCashInPocket())
                         + "  •  Cashless: " + CurrencyFormatter.formatPeso(summary.getCashlessEarnings())
                         + "  •  Avg/ride: " + CurrencyFormatter.formatPeso(summary.getAveragePerRide())
         );
+
+        if (repository.isShiftActive()) {
+            long elapsedMs = repository.getShiftElapsedMs();
+            double hours = Math.max(elapsedMs / 3_600_000.0, 1.0 / 60.0);
+            double hourlyRate = netProfit / hours;
+            btnShiftToggle.setText(
+                    "Shift: " + CurrencyFormatter.formatDuration(elapsedMs)
+                            + " (" + CurrencyFormatter.formatPeso(hourlyRate) + "/hr)"
+            );
+            btnShiftToggle.setTextColor(ContextCompat.getColor(this, R.color.warning_amber));
+        } else {
+            btnShiftToggle.setText("Start Shift Timer");
+            btnShiftToggle.setTextColor(ContextCompat.getColor(this, R.color.profit_green_soft));
+        }
+
+        if (repository.isWalletEnabled()) {
+            double balance = repository.getWalletBalance();
+            boolean low = balance < RiderRepository.LOW_WALLET_THRESHOLD;
+            btnWalletStatus.setText(
+                    (low ? "LOW Wallet: " : "Wallet: ") + CurrencyFormatter.formatPeso(balance)
+            );
+            btnWalletStatus.setTextColor(ContextCompat.getColor(
+                    this,
+                    low ? R.color.expense_red_soft : R.color.angkas_blue_soft
+            ));
+        } else {
+            btnWalletStatus.setText("Wallet: Off (Setup)");
+            btnWalletStatus.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
+        }
     }
 
     private void refreshTodayList() {
@@ -455,23 +655,34 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         boolean includeHotspots = filterId != R.id.chipFilterPins;
         boolean includeUserPins = filterId != R.id.chipFilterHotspots;
 
-        List<HotspotZone> visibleZones = new ArrayList<>();
+        List<HotspotZone> combined = new ArrayList<>();
         if (includeHotspots) {
-            visibleZones.addAll(HotspotDataProvider.getEstimatedHotspots());
+            combined.addAll(HotspotDataProvider.getEstimatedHotspots(selectedTimeWindow));
         }
         if (includeUserPins) {
-            visibleZones.addAll(repository.getBookerPins());
+            combined.addAll(repository.getBookerPins());
         }
-        return visibleZones;
+
+        if (searchQuery.isEmpty()) {
+            return combined;
+        }
+        String needle = searchQuery.toLowerCase(Locale.US);
+        List<HotspotZone> filtered = new ArrayList<>();
+        for (HotspotZone zone : combined) {
+            if (zone.getName().toLowerCase(Locale.US).contains(needle)
+                    || zone.getAreaTag().toLowerCase(Locale.US).contains(needle)
+                    || zone.getPeakInfo().toLowerCase(Locale.US).contains(needle)) {
+                filtered.add(zone);
+            }
+        }
+        return filtered;
     }
 
     private void renderHeatmap() {
         if (!mapInitialized || mapView == null) {
             return;
         }
-        heatmapWindowBanner.setText(
-                HotspotDataProvider.getCurrentWindowLabel() + " • Demand Heatmap"
-        );
+        heatmapWindowBanner.setText(HotspotDataProvider.getWindowDisplayName(selectedTimeWindow));
 
         List<HotspotZone> visibleZones = getFilteredZones();
         heatmapOverlay.setZones(visibleZones);
@@ -510,23 +721,36 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         GeoPoint point = new GeoPoint(zone.getLatitude(), zone.getLongitude());
         mapView.getController().animateTo(point);
         mapView.getController().setZoom(15.2);
-        Toast.makeText(this, zone.getName() + " — " + zone.getPeakInfo(), Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                this,
+                zone.getName() + " (" + zone.getDemandTierLabel() + ") — " + zone.getPeakInfo(),
+                Toast.LENGTH_SHORT
+        ).show();
     }
 
     private void showZoneDetailsDialog(HotspotZone zone) {
         int demandPct = (int) Math.round(zone.getIntensity() * 100.0);
+        String tierDesc;
+        if (zone.getIntensity() >= 0.85) {
+            tierDesc = "RED (Critical — high bookings)";
+        } else if (zone.getIntensity() >= 0.65) {
+            tierDesc = "ORANGE (Fair — steady bookings)";
+        } else {
+            tierDesc = "GREEN (Few — quieter area)";
+        }
+
         String message = zone.getAreaTag()
-                + "\n\nDemand Level: " + demandPct + "%"
+                + "\n\nDemand: " + demandPct + "% • " + tierDesc
                 + "\n" + zone.getPeakInfo()
                 + (zone.isUserLogged()
-                        ? "\n\nSource: Your pinned booker spot"
-                        : "\n\nSource: Estimated commuter hub (live Angkas server data is private)");
+                        ? "\n\nSource: Your pinned spot (" + zone.getBookingCount() + " bookings)"
+                        : "\n\nSource: Estimated demand zone (live Angkas server data is private)");
 
         MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
                 .setTitle(zone.getName())
                 .setMessage(message)
-                .setPositiveButton("Focus", (d, w) -> focusMapOnZone(zone))
-                .setNeutralButton("Close", null);
+                .setPositiveButton("Navigate", (d, w) -> openExternalNavigation(zone))
+                .setNeutralButton("Focus Map", (d, w) -> focusMapOnZone(zone));
 
         if (zone.isUserLogged()) {
             builder.setNegativeButton("Remove Pin", (d, w) -> {
@@ -535,6 +759,24 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
             });
         }
         builder.show();
+    }
+
+    private void openExternalNavigation(HotspotZone zone) {
+        String uriString = String.format(
+                Locale.US,
+                "geo:%.6f,%.6f?q=%.6f,%.6f(%s)",
+                zone.getLatitude(),
+                zone.getLongitude(),
+                zone.getLatitude(),
+                zone.getLongitude(),
+                Uri.encode(zone.getName())
+        );
+        Intent navIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(uriString));
+        try {
+            startActivity(navIntent);
+        } catch (Exception e) {
+            Toast.makeText(this, "No map navigation app found.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private boolean hasLocationPermission() {
@@ -683,14 +925,14 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
             return;
         }
         if (!hasLocationPermission()) {
-            gpsStatusText.setText("Tap My Location to allow GPS & show blue dot");
+            gpsStatusText.setText("Tap My Location to allow GPS & blue dot");
             gpsBadgeText.setText("ALLOW GPS");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_dark));
             return;
         }
         if (!isDeviceGpsEnabled()) {
-            gpsStatusText.setText("Phone GPS is off — tap My Location to turn on");
+            gpsStatusText.setText("GPS is off — tap My Location to turn on");
             gpsBadgeText.setText("GPS OFF");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.expense_red_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.expense_red));
@@ -698,19 +940,19 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         }
         Location loc = getBestCurrentLocation();
         if (loc != null) {
-            gpsStatusText.setText("Your blue dot is live • Nearest spots sorted below");
+            gpsStatusText.setText("Blue dot live • Nearest spots sorted below");
             gpsBadgeText.setText("LIVE");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.profit_green_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.profit_green));
         } else {
-            gpsStatusText.setText("Searching for GPS lock • Estimated hotspots shown");
+            gpsStatusText.setText("Searching GPS lock • Hotspots shown");
             gpsBadgeText.setText("SEARCHING");
             gpsBadgeText.setBackgroundColor(ContextCompat.getColor(this, R.color.angkas_blue_soft));
             gpsBadgeText.setTextColor(ContextCompat.getColor(this, R.color.angkas_blue_dark));
         }
     }
 
-    private void showPinBookerDialog(@Nullable GeoPoint tappedPoint) {
+    private void showPinBookerDialog(@Nullable GeoPoint tappedPoint, @Nullable String prefillName) {
         Location gpsLoc = tappedPoint == null ? getBestCurrentLocation() : null;
         GeoPoint mapCenter = (GeoPoint) mapView.getMapCenter();
 
@@ -735,6 +977,9 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         TextInputEditText nameInput = dialogView.findViewById(R.id.inputSpotName);
         TextInputEditText noteInput = dialogView.findViewById(R.id.inputSpotNote);
         TextView coordsPreview = dialogView.findViewById(R.id.pinCoordsPreview);
+        if (prefillName != null && !prefillName.isEmpty()) {
+            nameInput.setText(prefillName);
+        }
         coordsPreview.setText(String.format(Locale.US, "%s (%.4f, %.4f)", locationLabel, lat, lon));
 
         new MaterialAlertDialogBuilder(this)
@@ -756,7 +1001,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                             "My Pinned Spot",
                             lat,
                             lon,
-                            0.90,
+                            0.55,
                             note,
                             true
                     );
@@ -765,6 +1010,51 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                     Toast.makeText(this, "Pinned \"" + name + "\" on heatmap", Toast.LENGTH_SHORT).show();
                 })
                 .show();
+    }
+
+    private void toggleShiftFromDashboard() {
+        if (repository.isShiftActive()) {
+            repository.stopShift();
+            Toast.makeText(this, "Shift timer stopped", Toast.LENGTH_SHORT).show();
+        } else {
+            repository.startShift();
+            Toast.makeText(this, "Shift timer started", Toast.LENGTH_SHORT).show();
+        }
+        refreshUi();
+    }
+
+    private void showWalletDialog() {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_wallet, null);
+        SwitchMaterial switchEnabled = dialogView.findViewById(R.id.switchWalletEnabled);
+        TextInputEditText balanceInput = dialogView.findViewById(R.id.inputWalletBalance);
+
+        switchEnabled.setChecked(repository.isWalletEnabled());
+        balanceInput.setText(String.format(Locale.US, "%.2f", repository.getWalletBalance()));
+
+        bindTopUpChip(dialogView.findViewById(R.id.chipTopUp100), balanceInput, switchEnabled, 100.0);
+        bindTopUpChip(dialogView.findViewById(R.id.chipTopUp300), balanceInput, switchEnabled, 300.0);
+        bindTopUpChip(dialogView.findViewById(R.id.chipTopUp500), balanceInput, switchEnabled, 500.0);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Rider Wallet / Top-Up Credit")
+                .setView(dialogView)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    repository.setWalletEnabled(switchEnabled.isChecked());
+                    repository.setWalletBalance(parseDoubleOrZero(balanceInput));
+                    refreshUi();
+                })
+                .show();
+    }
+
+    private void bindTopUpChip(Chip chip, EditText target, SwitchMaterial enableSwitch, double addAmount) {
+        chip.setOnClickListener(v -> {
+            enableSwitch.setChecked(true);
+            double updated = parseDoubleOrZero(target) + addAmount;
+            String text = String.format(Locale.US, "%.2f", updated);
+            target.setText(text);
+            target.setSelection(text.length());
+        });
     }
 
     private void toggleFloatingBubble() {
@@ -831,15 +1121,33 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         btnToggleBubble.setBackgroundColor(ContextCompat.getColor(this, bgColor));
     }
 
-    private void showAddRideDialog() {
+    private void showRideDialog(@Nullable RideEntry existing) {
+        boolean isEdit = existing != null;
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_ride, null);
         TextInputEditText inputGross = dialogView.findViewById(R.id.inputGrossFare);
         TextInputEditText inputTip = dialogView.findViewById(R.id.inputTip);
         TextInputEditText inputNote = dialogView.findViewById(R.id.inputRideNote);
         MaterialButtonToggleGroup paymentToggle = dialogView.findViewById(R.id.togglePaymentMethod);
+        MaterialCheckBox tagHeatmapBox = dialogView.findViewById(R.id.checkboxTagHeatmap);
         TextView previewText = dialogView.findViewById(R.id.ridePreviewText);
 
-        double commissionRate = repository.getCommissionRate();
+        double commissionRate = isEdit ? existing.getCommissionRate() : repository.getCommissionRate();
+
+        if (isEdit) {
+            inputGross.setText(String.format(Locale.US, "%.2f", existing.getGrossFare()));
+            if (existing.getTip() > 0) {
+                inputTip.setText(String.format(Locale.US, "%.2f", existing.getTip()));
+            }
+            inputNote.setText(existing.getNote());
+            paymentToggle.check(
+                    RideEntry.PAYMENT_CASHLESS.equals(existing.getPaymentMethod())
+                            ? R.id.btnPayCashless
+                            : R.id.btnPayCash
+            );
+            tagHeatmapBox.setVisibility(View.GONE);
+        } else {
+            tagHeatmapBox.setChecked(hasLocationPermission());
+        }
 
         bindAmountPreset(dialogView.findViewById(R.id.chipFare60), inputGross, "60");
         bindAmountPreset(dialogView.findViewById(R.id.chipFare100), inputGross, "100");
@@ -863,10 +1171,10 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         updatePreview.run();
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Log Completed Ride")
+                .setTitle(isEdit ? "Edit Logged Ride" : "Log Completed Ride")
                 .setView(dialogView)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save Ride", (dialog, which) -> {
+                .setPositiveButton(isEdit ? "Update Ride" : "Save Ride", (dialog, which) -> {
                     double gross = parseDoubleOrZero(inputGross);
                     if (gross <= 0) {
                         Toast.makeText(this, "Enter a gross fare greater than 0", Toast.LENGTH_SHORT).show();
@@ -878,27 +1186,55 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                             : RideEntry.PAYMENT_CASH;
                     String note = inputNote.getText() == null ? "" : inputNote.getText().toString();
 
-                    RideEntry entry = new RideEntry(
-                            UUID.randomUUID().toString(),
-                            CurrencyFormatter.todayDateKey(),
-                            System.currentTimeMillis(),
-                            gross,
-                            tip,
-                            commissionRate,
-                            paymentMethod,
-                            note
-                    );
-                    repository.addRide(entry);
+                    if (isEdit) {
+                        RideEntry updated = new RideEntry(
+                                existing.getId(),
+                                existing.getDateKey(),
+                                existing.getTimestampMs(),
+                                gross,
+                                tip,
+                                commissionRate,
+                                paymentMethod,
+                                note
+                        );
+                        repository.updateRide(updated);
+                    } else {
+                        RideEntry entry = new RideEntry(
+                                UUID.randomUUID().toString(),
+                                CurrencyFormatter.todayDateKey(),
+                                System.currentTimeMillis(),
+                                gross,
+                                tip,
+                                commissionRate,
+                                paymentMethod,
+                                note
+                        );
+                        repository.addRide(entry);
+
+                        if (tagHeatmapBox.isChecked()) {
+                            Location loc = getBestCurrentLocation();
+                            if (loc != null) {
+                                repository.recordRidePickupSpot(note, loc.getLatitude(), loc.getLongitude(), gross);
+                            }
+                        }
+                    }
                     refreshUi();
                 })
                 .show();
     }
 
-    private void showAddExpenseDialog() {
+    private void showExpenseDialog(@Nullable ExpenseEntry existing) {
+        boolean isEdit = existing != null;
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_expense, null);
         ChipGroup categoryGroup = dialogView.findViewById(R.id.chipGroupExpenseCategory);
         TextInputEditText inputAmount = dialogView.findViewById(R.id.inputExpenseAmount);
         TextInputEditText inputNote = dialogView.findViewById(R.id.inputExpenseNote);
+
+        if (isEdit) {
+            inputAmount.setText(String.format(Locale.US, "%.2f", existing.getAmount()));
+            inputNote.setText(existing.getNote());
+            selectChipMatchingText(categoryGroup, existing.getCategory());
+        }
 
         bindAmountPreset(dialogView.findViewById(R.id.chipExp50), inputAmount, "50");
         bindAmountPreset(dialogView.findViewById(R.id.chipExp100), inputAmount, "100");
@@ -906,10 +1242,10 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         bindAmountPreset(dialogView.findViewById(R.id.chipExp300), inputAmount, "300");
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Log Rider Expense")
+                .setTitle(isEdit ? "Edit Expense" : "Log Rider Expense")
                 .setView(dialogView)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save Expense", (dialog, which) -> {
+                .setPositiveButton(isEdit ? "Update Expense" : "Save Expense", (dialog, which) -> {
                     double amount = parseDoubleOrZero(inputAmount);
                     if (amount <= 0) {
                         Toast.makeText(this, "Enter an expense amount greater than 0", Toast.LENGTH_SHORT).show();
@@ -918,18 +1254,43 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                     String category = resolveSelectedChipText(categoryGroup, "Fuel");
                     String note = inputNote.getText() == null ? "" : inputNote.getText().toString();
 
-                    ExpenseEntry entry = new ExpenseEntry(
-                            UUID.randomUUID().toString(),
-                            CurrencyFormatter.todayDateKey(),
-                            System.currentTimeMillis(),
-                            category,
-                            amount,
-                            note
-                    );
-                    repository.addExpense(entry);
+                    if (isEdit) {
+                        ExpenseEntry updated = new ExpenseEntry(
+                                existing.getId(),
+                                existing.getDateKey(),
+                                existing.getTimestampMs(),
+                                category,
+                                amount,
+                                note
+                        );
+                        repository.updateExpense(updated);
+                    } else {
+                        ExpenseEntry entry = new ExpenseEntry(
+                                UUID.randomUUID().toString(),
+                                CurrencyFormatter.todayDateKey(),
+                                System.currentTimeMillis(),
+                                category,
+                                amount,
+                                note
+                        );
+                        repository.addExpense(entry);
+                    }
                     refreshUi();
                 })
                 .show();
+    }
+
+    private void selectChipMatchingText(ChipGroup group, String target) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof Chip) {
+                Chip chip = (Chip) child;
+                if (chip.getText() != null && chip.getText().toString().equalsIgnoreCase(target)) {
+                    chip.setChecked(true);
+                    return;
+                }
+            }
+        }
     }
 
     private void showQuickCalcDialog() {
@@ -978,11 +1339,11 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
         commInput.setText(String.format(Locale.US, "%.1f", repository.getCommissionRate()));
         goalInput.setText(String.format(Locale.US, "%.0f", repository.getDailyGoal()));
 
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("Rates & Daily Goal")
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Rates, Goal & Backup")
                 .setView(dialogView)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", (dialog, which) -> {
+                .setPositiveButton("Save", (d, w) -> {
                     double rate = parseDoubleOrZero(commInput);
                     double goal = parseDoubleOrZero(goalInput);
                     if (rate > 100) {
@@ -993,12 +1354,62 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                     repository.setDailyGoal(goal > 0 ? goal : RiderRepository.DEFAULT_DAILY_GOAL);
                     refreshUi();
                 })
-                .show();
+                .create();
+
+        dialogView.findViewById(R.id.btnExportCsv).setOnClickListener(v -> {
+            dialog.dismiss();
+            exportCsvLauncher.launch("riders-helper-" + CurrencyFormatter.todayDateKey() + ".csv");
+        });
+        dialogView.findViewById(R.id.btnBackupJson).setOnClickListener(v -> {
+            dialog.dismiss();
+            exportBackupLauncher.launch("riders-helper-backup-" + CurrencyFormatter.todayDateKey() + ".json");
+        });
+        dialogView.findViewById(R.id.btnRestoreJson).setOnClickListener(v -> {
+            dialog.dismiss();
+            importBackupLauncher.launch(new String[]{"application/json", "text/plain", "*/*"});
+        });
+
+        dialog.show();
+    }
+
+    private void writeTextToUri(Uri uri, String content, String successMessage) {
+        try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+            if (os != null) {
+                os.write(content.getBytes(StandardCharsets.UTF_8));
+                Toast.makeText(this, successMessage, Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Unable to save file", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void restoreBackupFromUri(Uri uri) {
+        try (InputStream is = getContentResolver().openInputStream(uri)) {
+            if (is == null) {
+                return;
+            }
+            BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            repository.importBackupJson(sb.toString());
+            refreshUi();
+            Toast.makeText(this, "Backup restored successfully!", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Invalid backup file", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void shareDailySummary() {
         DailySummary summary = repository.calculateSummary(CurrencyFormatter.todayDateKey());
-        String text = CurrencyFormatter.buildShareSummary(summary, repository.getDailyGoal());
+        String text = CurrencyFormatter.buildShareSummary(
+                summary,
+                repository.getDailyGoal(),
+                repository.isWalletEnabled(),
+                repository.getWalletBalance()
+        );
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("text/plain");
         intent.putExtra(Intent.EXTRA_TEXT, text);
@@ -1018,6 +1429,11 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
     }
 
     @Override
+    public void onEditRide(RideEntry entry) {
+        showRideDialog(entry);
+    }
+
+    @Override
     public void onDeleteRide(RideEntry entry) {
         new MaterialAlertDialogBuilder(this)
                 .setTitle("Delete Ride?")
@@ -1028,6 +1444,11 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.D
                     refreshUi();
                 })
                 .show();
+    }
+
+    @Override
+    public void onEditExpense(ExpenseEntry entry) {
+        showExpenseDialog(entry);
     }
 
     @Override

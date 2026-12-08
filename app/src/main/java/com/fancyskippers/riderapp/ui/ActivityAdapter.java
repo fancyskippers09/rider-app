@@ -18,12 +18,14 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Displays today's rides and expenses in reverse chronological order.
+ * Displays today's rides and expenses in reverse chronological order with edit and delete actions.
  */
 public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryViewHolder> {
 
-    public interface DeleteListener {
+    public interface EntryActionListener {
+        void onEditRide(RideEntry entry);
         void onDeleteRide(RideEntry entry);
+        void onEditExpense(ExpenseEntry entry);
         void onDeleteExpense(ExpenseEntry entry);
     }
 
@@ -46,9 +48,9 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
     }
 
     private final List<ActivityItem> items = new ArrayList<>();
-    private final DeleteListener listener;
+    private final EntryActionListener listener;
 
-    public ActivityAdapter(DeleteListener listener) {
+    public ActivityAdapter(EntryActionListener listener) {
         this.listener = listener;
     }
 
@@ -100,7 +102,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             btnDelete = itemView.findViewById(R.id.btnDelete);
         }
 
-        void bind(ActivityItem item, DeleteListener listener) {
+        void bind(ActivityItem item, EntryActionListener listener) {
             if (item.ride != null) {
                 bindRide(item.ride, listener);
             } else if (item.expense != null) {
@@ -108,7 +110,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             }
         }
 
-        private void bindRide(RideEntry ride, DeleteListener listener) {
+        private void bindRide(RideEntry ride, EntryActionListener listener) {
             String methodLabel = RideEntry.PAYMENT_CASHLESS.equals(ride.getPaymentMethod())
                     ? "CASHLESS"
                     : "CASH";
@@ -118,7 +120,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             badgeText.setTextColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_dark));
 
-            timeText.setText(CurrencyFormatter.formatTime(ride.getTimestampMs()));
+            timeText.setText(CurrencyFormatter.formatTime(ride.getTimestampMs()) + " • Tap to edit");
 
             StringBuilder details = new StringBuilder();
             details.append("Gross ").append(CurrencyFormatter.formatPeso(ride.getGrossFare()))
@@ -137,17 +139,18 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             amountText.setTextColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.profit_green));
 
+            itemView.setOnClickListener(v -> listener.onEditRide(ride));
             btnDelete.setOnClickListener(v -> listener.onDeleteRide(ride));
         }
 
-        private void bindExpense(ExpenseEntry expense, DeleteListener listener) {
+        private void bindExpense(ExpenseEntry expense, EntryActionListener listener) {
             badgeText.setText("EXPENSE • " + expense.getCategory().toUpperCase(Locale.US));
             badgeText.setBackgroundColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.expense_red_soft));
             badgeText.setTextColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.expense_red));
 
-            timeText.setText(CurrencyFormatter.formatTime(expense.getTimestampMs()));
+            timeText.setText(CurrencyFormatter.formatTime(expense.getTimestampMs()) + " • Tap to edit");
             detailText.setText(expense.getCategory() + " deduction");
             bindNote(expense.getNote());
 
@@ -155,6 +158,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             amountText.setTextColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.expense_red));
 
+            itemView.setOnClickListener(v -> listener.onEditExpense(expense));
             btnDelete.setOnClickListener(v -> listener.onDeleteExpense(expense));
         }
 

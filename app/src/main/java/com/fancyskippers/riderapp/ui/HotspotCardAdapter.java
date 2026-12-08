@@ -102,32 +102,34 @@ public class HotspotCardAdapter extends RecyclerView.Adapter<HotspotCardAdapter.
 
         void bind(HotspotZone zone, @Nullable Location currentLocation, OnHotspotClickListener listener) {
             int pct = (int) Math.round(zone.getIntensity() * 100.0);
-            if (zone.isUserLogged()) {
-                badgeText.setText("MY PIN");
-                badgeText.setBackgroundColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_soft));
-                badgeText.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_dark));
-            } else if (zone.getIntensity() >= 0.85) {
-                badgeText.setText("HOT " + pct + "%");
+            String prefix = zone.isUserLogged() ? "MY PIN • " : "";
+
+            if (zone.getIntensity() >= 0.85) {
+                badgeText.setText(prefix + "CRITICAL " + pct + "%");
                 badgeText.setBackgroundColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.expense_red_soft));
                 badgeText.setTextColor(
                         ContextCompat.getColor(itemView.getContext(), R.color.expense_red));
-            } else {
-                badgeText.setText("DEMAND " + pct + "%");
+            } else if (zone.getIntensity() >= 0.65) {
+                badgeText.setText(prefix + "FAIR " + pct + "%");
                 badgeText.setBackgroundColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_soft));
+                        ContextCompat.getColor(itemView.getContext(), R.color.fair_orange_soft));
                 badgeText.setTextColor(
-                        ContextCompat.getColor(itemView.getContext(), R.color.text_primary));
+                        ContextCompat.getColor(itemView.getContext(), R.color.fair_orange));
+            } else {
+                badgeText.setText(prefix + "FEW " + pct + "%");
+                badgeText.setBackgroundColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.profit_green_soft));
+                badgeText.setTextColor(
+                        ContextCompat.getColor(itemView.getContext(), R.color.profit_green));
             }
 
             if (currentLocation != null) {
                 float meters = distanceMeters(currentLocation, zone);
                 if (meters < 1000f) {
-                    distanceText.setText(String.format(Locale.US, "%.0f m away", meters));
+                    distanceText.setText(String.format(Locale.US, "%.0f m", meters));
                 } else {
-                    distanceText.setText(String.format(Locale.US, "%.1f km away", meters / 1000f));
+                    distanceText.setText(String.format(Locale.US, "%.1f km", meters / 1000f));
                 }
             } else {
                 distanceText.setText(zone.getAreaTag());

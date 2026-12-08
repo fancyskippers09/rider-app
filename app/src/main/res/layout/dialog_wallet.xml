@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/switchWalletEnabled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Track Rider Wallet / Top-Up Credit"
+        android:textSize="14sp" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:hint="Current Wallet Credit (₱)">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/inputWalletBalance"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="numberDecimal" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Quick Top-Up"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipTopUp100"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:text="+₱100" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipTopUp300"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:text="+₱300" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipTopUp500"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="+₱500" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="When enabled, cash rides automatically deduct platform commission from your wallet credit and warn you below ₱100."
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+</LinearLayout>

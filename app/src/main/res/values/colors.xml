@@ -15,5 +15,7 @@
     <color name="expense_red">#DC2626</color>
     <color name="expense_red_soft">#FEE2E2</color>
     <color name="warning_amber">#F59E0B</color>
+    <color name="fair_orange">#EA580C</color>
+    <color name="fair_orange_soft">#FFEDD5</color>
     <color name="divider">#E2E8F0</color>
 </resources>

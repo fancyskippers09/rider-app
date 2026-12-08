@@ -65,6 +65,11 @@ public class DailySummary {
         return cashlessEarnings;
     }
 
+    /** Physical cash on hand assuming daily expenses are paid in cash. */
+    public double getCashInPocket() {
+        return cashCollected - totalExpenses;
+    }
+
     /** Ride earnings after commission and including tips, before expenses. */
     public double getNetRideEarnings() {
         return (totalGross - totalCommission) + totalTips;

@@ -9,7 +9,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Formatting helpers for Philippine Peso amounts, timestamps, and shareable daily summaries.
+ * Formatting helpers for Philippine Peso amounts, shift durations, timestamps, and summaries.
  */
 public final class CurrencyFormatter {
     private static final DecimalFormat PESO_FORMAT;
@@ -35,6 +35,16 @@ public final class CurrencyFormatter {
         return "₱" + PESO_FORMAT.format(amount);
     }
 
+    public static String formatDuration(long elapsedMs) {
+        long totalMinutes = Math.max(0L, elapsedMs / 60_000L);
+        long hours = totalMinutes / 60L;
+        long minutes = totalMinutes % 60L;
+        if (hours > 0) {
+            return String.format(Locale.US, "%dh %02dm", hours, minutes);
+        }
+        return String.format(Locale.US, "%dm", minutes);
+    }
+
     public static String todayDateKey() {
         return DATE_KEY_FORMAT.get().format(new Date());
     }
@@ -53,22 +63,31 @@ public final class CurrencyFormatter {
                 return DISPLAY_DATE_FORMAT.get().format(parsed);
             }
         } catch (ParseException ignored) {
-            // Fall back to the raw key when parsing fails.
         }
         return dateKey;
     }
 
-    public static String buildShareSummary(DailySummary summary, double dailyGoal) {
+    public static String buildShareSummary(
+            DailySummary summary,
+            double dailyGoal,
+            boolean walletEnabled,
+            double walletBalance
+    ) {
         int pct = dailyGoal > 0 ? (int) Math.round((summary.getNetProfit() / dailyGoal) * 100.0) : 0;
-        return "Riders Helper Daily Summary - " + formatDisplayDate(summary.getDateKey()) + "\n"
-                + "Trips Completed: " + summary.getRideCount() + "\n"
-                + "Gross Fares: " + formatPeso(summary.getTotalGross()) + "\n"
-                + "Commission Deducted: -" + formatPeso(summary.getTotalCommission()) + "\n"
-                + "Tips & Bonuses: +" + formatPeso(summary.getTotalTips()) + "\n"
-                + "Expenses: -" + formatPeso(summary.getTotalExpenses()) + "\n"
-                + "Cash Collected: " + formatPeso(summary.getCashCollected()) + "\n"
-                + "Cashless / Wallet: " + formatPeso(summary.getCashlessEarnings()) + "\n"
-                + "Net Take-Home Profit: " + formatPeso(summary.getNetProfit())
-                + " (" + pct + "% of " + formatPeso(dailyGoal) + " goal)";
+        StringBuilder sb = new StringBuilder();
+        sb.append("Riders Helper Daily Summary - ").append(formatDisplayDate(summary.getDateKey())).append("\n")
+                .append("Trips Completed: ").append(summary.getRideCount()).append("\n")
+                .append("Gross Fares: ").append(formatPeso(summary.getTotalGross())).append("\n")
+                .append("Commission Deducted: -").append(formatPeso(summary.getTotalCommission())).append("\n")
+                .append("Tips & Bonuses: +").append(formatPeso(summary.getTotalTips())).append("\n")
+                .append("Expenses: -").append(formatPeso(summary.getTotalExpenses())).append("\n")
+                .append("Cash in Pocket: ").append(formatPeso(summary.getCashInPocket())).append("\n")
+                .append("Cashless / Wallet: ").append(formatPeso(summary.getCashlessEarnings())).append("\n");
+        if (walletEnabled) {
+            sb.append("Rider Wallet Credit: ").append(formatPeso(walletBalance)).append("\n");
+        }
+        sb.append("Net Take-Home Profit: ").append(formatPeso(summary.getNetProfit()))
+                .append(" (").append(pct).append("% of ").append(formatPeso(dailyGoal)).append(" goal)");
+        return sb.toString();
     }
 }

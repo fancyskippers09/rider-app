@@ -87,7 +87,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:layout_marginEnd="14dp"
                 app:cardBackgroundColor="@color/navy_surface"
                 app:cardCornerRadius="18dp"
@@ -98,7 +98,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="14dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -143,7 +143,7 @@
                             android:layout_weight="1"
                             android:text="₱0.00"
                             android:textColor="@android:color/white"
-                            android:textSize="32sp"
+                            android:textSize="30sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -165,7 +165,7 @@
                         android:id="@+id/goalProgressBar"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="8dp"
                         android:max="100"
                         android:progress="0"
                         app:indicatorColor="@color/angkas_blue"
@@ -177,7 +177,7 @@
                         android:id="@+id/goalProgressText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="5dp"
                         android:text="₱0.00 / ₱1,500.00 daily goal (0%)"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
@@ -185,7 +185,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
@@ -195,7 +195,7 @@
                             android:layout_weight="1"
                             android:background="@color/navy_card_alt"
                             android:orientation="vertical"
-                            android:padding="10dp">
+                            android:padding="9dp">
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -211,7 +211,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="₱0.00"
                                 android:textColor="@android:color/white"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -222,7 +222,7 @@
                             android:layout_weight="1"
                             android:background="@color/navy_card_alt"
                             android:orientation="vertical"
-                            android:padding="10dp">
+                            android:padding="9dp">
 
                             <TextView
                                 android:id="@+id/commissionLabelText"
@@ -239,7 +239,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="-₱0.00"
                                 android:textColor="@color/warning_amber"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -247,7 +247,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
+                        android:layout_marginTop="6dp"
                         android:orientation="horizontal">
 
                         <LinearLayout
@@ -257,7 +257,7 @@
                             android:layout_weight="1"
                             android:background="@color/navy_card_alt"
                             android:orientation="vertical"
-                            android:padding="10dp">
+                            android:padding="9dp">
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -273,7 +273,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="+₱0.00"
                                 android:textColor="@color/profit_green_soft"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -284,7 +284,7 @@
                             android:layout_weight="1"
                             android:background="@color/navy_card_alt"
                             android:orientation="vertical"
-                            android:padding="10dp">
+                            android:padding="9dp">
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -300,7 +300,7 @@
                                 android:layout_marginTop="2dp"
                                 android:text="-₱0.00"
                                 android:textColor="@color/expense_red_soft"
-                                android:textSize="15sp"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -309,10 +309,51 @@
                         android:id="@+id/paymentBreakdownText"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="Cash: ₱0.00  •  Cashless: ₱0.00  •  Avg/ride: ₱0.00"
+                        android:layout_marginTop="8dp"
+                        android:text="Cash pocket: ₱0.00  •  Cashless: ₱0.00  •  Avg/ride: ₱0.00"
                         android:textColor="@color/text_muted"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
+
+                    <!-- Shift Timer & Wallet Pills -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btnShiftToggle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@color/navy_card_alt"
+                            android:gravity="center"
+                            android:paddingStart="8dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="6dp"
+                            android:text="Start Shift Timer"
+                            android:textColor="@color/profit_green_soft"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnWalletStatus"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@color/navy_card_alt"
+                            android:gravity="center"
+                            android:paddingStart="8dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="6dp"
+                            android:text="Wallet: Off (Setup)"
+                            android:textColor="@color/angkas_blue_soft"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -322,14 +363,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="14dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:layout_marginEnd="14dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAddRide"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1.2"
                     android:text="@string/add_ride"
@@ -342,7 +383,7 @@
                     android:id="@+id/btnAddExpense"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1.1"
                     android:text="@string/add_expense"
@@ -355,7 +396,7 @@
                     android:id="@+id/btnQuickCalc"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_weight="1"
                     android:text="@string/quick_calc"
                     android:textColor="@color/text_primary"
@@ -369,7 +410,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:layout_marginEnd="14dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -387,7 +428,7 @@
                     android:id="@+id/btnClearToday"
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
@@ -434,6 +475,251 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <!-- Search Bar + Filter + Time Window + Legend -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/card_white"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:paddingStart="12dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="8dp">
+
+                <!-- Search Bar -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:background="@color/bg_light"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="6dp">
+
+                    <EditText
+                        android:id="@+id/inputMapSearch"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:hint="Search area, mall, or city (e.g. BGC, Cebu)..."
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_muted"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btnClearMapSearch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="8dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="4dp"
+                        android:text="✕"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/btnMapSearch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@color/angkas_blue"
+                        android:paddingStart="10dp"
+                        android:paddingTop="5dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="5dp"
+                        android:text="Go"
+                        android:textColor="@android:color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Filter & Time Window Chips -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupMapFilter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:checkedChip="@id/chipFilterAll"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipFilterAll"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="All" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipFilterHotspots"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Hotspots" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipFilterPins"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="My Pins" />
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="22dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_marginEnd="8dp"
+                            android:background="@color/divider" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupTimeWindow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:checkedChip="@id/chipTimeNow"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipTimeNow"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Now" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipTimeMorning"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Morning" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipTimeMidday"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Midday" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipTimeEvening"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Evening" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipTimeNight"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Night" />
+                        </com.google.android.material.chip.ChipGroup>
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <!-- Color Legend Strip -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:src="@drawable/dot_green" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="10dp"
+                        android:text="Few"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:src="@drawable/dot_orange" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="10dp"
+                        android:text="Fair"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:src="@drawable/dot_red" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="10dp"
+                        android:text="Critical"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:src="@drawable/dot_blue" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="1"
+                        android:text="My Pin"
+                        android:textColor="@color/angkas_blue_dark"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/gpsBadgeText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@color/angkas_blue_soft"
+                        android:paddingStart="7dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="7dp"
+                        android:paddingBottom="2dp"
+                        android:text="GPS"
+                        android:textColor="@color/angkas_blue_dark"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- Map Surface with Floating Controls -->
             <FrameLayout
                 android:layout_width="match_parent"
@@ -445,107 +731,45 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />
 
-                <!-- Top Floating Status & Filter Pill -->
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <!-- Floating GPS & Window Banner -->
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="top"
-                    android:orientation="vertical"
-                    android:padding="10dp">
+                    android:layout_gravity="top|start"
+                    android:layout_margin="10dp"
+                    app:cardBackgroundColor="#EFFFFFFF"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="3dp"
+                    app:strokeColor="@color/divider"
+                    app:strokeWidth="1dp">
 
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:cardBackgroundColor="#F5FFFFFF"
-                        app:cardCornerRadius="14dp"
-                        app:cardElevation="4dp"
-                        app:strokeColor="@color/divider"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="12dp"
-                            android:paddingTop="8dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="8dp">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:id="@+id/heatmapWindowBanner"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Evening Rush • Estimated Hotspots"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/gpsStatusText"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Tap GPS icon to show your live location"
-                                    android:textColor="@color/text_secondary"
-                                    android:textSize="11sp" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/gpsBadgeText"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@color/angkas_blue_soft"
-                                android:paddingStart="8dp"
-                                android:paddingTop="4dp"
-                                android:paddingEnd="8dp"
-                                android:paddingBottom="4dp"
-                                android:text="GPS"
-                                android:textColor="@color/angkas_blue_dark"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupMapFilter"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        app:checkedChip="@id/chipFilterAll"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
+                        android:orientation="vertical"
+                        android:paddingStart="10dp"
+                        android:paddingTop="6dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="6dp">
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFilterAll"
-                            style="@style/Widget.Material3.Chip.Filter"
+                        <TextView
+                            android:id="@+id/heatmapWindowBanner"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="All"
-                            app:chipBackgroundColor="@color/card_white" />
+                            android:text="Evening Rush (4–9 PM)"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
 
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFilterHotspots"
-                            style="@style/Widget.Material3.Chip.Filter"
+                        <TextView
+                            android:id="@+id/gpsStatusText"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Hotspots"
-                            app:chipBackgroundColor="@color/card_white" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFilterPins"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="My Pins"
-                            app:chipBackgroundColor="@color/card_white" />
-                    </com.google.android.material.chip.ChipGroup>
-                </LinearLayout>
+                            android:text="Tap My Location to show blue dot"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
 
                 <!-- Bottom-Right Floating Map Action Buttons -->
                 <LinearLayout
@@ -554,7 +778,7 @@
                     android:layout_gravity="bottom|end"
                     android:gravity="end"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:padding="10dp">
 
                     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
                         android:id="@+id/btnMyLocation"
@@ -587,7 +811,7 @@
                 android:layout_height="wrap_content"
                 android:background="@color/bg_light"
                 android:orientation="vertical"
-                android:paddingTop="8dp"
+                android:paddingTop="6dp"
                 android:paddingBottom="8dp">
 
                 <TextView
@@ -596,7 +820,7 @@
                     android:layout_height="wrap_content"
                     android:paddingStart="14dp"
                     android:paddingEnd="14dp"
-                    android:text="Nearest &amp; High-Demand Places (Tap card to jump • Long-press map to pin)"
+                    android:text="Booking Areas (Tap card to jump • Long-press map to pin)"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp"
                     android:textStyle="bold" />

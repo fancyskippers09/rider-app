@@ -2,32 +2,43 @@ package com.fancyskippers.riderapp.data;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.location.Location;
+import androidx.annotation.Nullable;
 import com.fancyskippers.riderapp.model.DailySummary;
 import com.fancyskippers.riderapp.model.ExpenseEntry;
 import com.fancyskippers.riderapp.model.HotspotZone;
 import com.fancyskippers.riderapp.model.RideEntry;
+import com.fancyskippers.riderapp.util.CurrencyFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
- * Local offline storage for Angkas rider trips, expenses, and calculator preferences.
+ * Local offline storage for Riders Helper trips, expenses, wallet credit, shift timer, and pins.
  */
 public class RiderRepository {
     private static final String PREFS_NAME = "angkas_rider_earnings_prefs";
     private static final String KEY_RIDES = "rides_json";
     private static final String KEY_EXPENSES = "expenses_json";
     private static final String KEY_BOOKER_PINS = "booker_pins_json";
+    private static final String KEY_UNDO_STACK = "undo_stack_json";
     private static final String KEY_COMMISSION_RATE = "commission_rate";
     private static final String KEY_DAILY_GOAL = "daily_goal";
+    private static final String KEY_WALLET_BALANCE = "wallet_balance";
+    private static final String KEY_WALLET_ENABLED = "wallet_enabled";
+    private static final String KEY_SHIFT_START_MS = "shift_start_ms";
 
     public static final double DEFAULT_COMMISSION_RATE = 20.0;
     public static final double DEFAULT_DAILY_GOAL = 1500.0;
+    public static final double LOW_WALLET_THRESHOLD = 100.0;
 
     private final SharedPreferences prefs;
 
@@ -36,37 +47,71 @@ public class RiderRepository {
     }
 
     public double getCommissionRate() {
-        return Double.longBitsToDouble(
-                prefs.getLong(KEY_COMMISSION_RATE, Double.doubleToRawLongBits(DEFAULT_COMMISSION_RATE))
-        );
+        return getDouble(KEY_COMMISSION_RATE, DEFAULT_COMMISSION_RATE);
     }
 
     public void setCommissionRate(double rate) {
-        double clamped = Math.max(0.0, Math.min(100.0, rate));
-        prefs.edit().putLong(KEY_COMMISSION_RATE, Double.doubleToRawLongBits(clamped)).apply();
+        putDouble(KEY_COMMISSION_RATE, Math.max(0.0, Math.min(100.0, rate)));
     }
 
     public double getDailyGoal() {
-        return Double.longBitsToDouble(
-                prefs.getLong(KEY_DAILY_GOAL, Double.doubleToRawLongBits(DEFAULT_DAILY_GOAL))
-        );
+        return getDouble(KEY_DAILY_GOAL, DEFAULT_DAILY_GOAL);
     }
 
     public void setDailyGoal(double goal) {
-        double clamped = Math.max(0.0, goal);
-        prefs.edit().putLong(KEY_DAILY_GOAL, Double.doubleToRawLongBits(clamped)).apply();
+        putDouble(KEY_DAILY_GOAL, Math.max(0.0, goal));
+    }
+
+    public boolean isWalletEnabled() {
+        return prefs.getBoolean(KEY_WALLET_ENABLED, false);
+    }
+
+    public void setWalletEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WALLET_ENABLED, enabled).apply();
+    }
+
+    public double getWalletBalance() {
+        return getDouble(KEY_WALLET_BALANCE, 0.0);
+    }
+
+    public void setWalletBalance(double balance) {
+        putDouble(KEY_WALLET_BALANCE, balance);
+    }
+
+    public void topUpWallet(double amount) {
+        setWalletEnabled(true);
+        setWalletBalance(getWalletBalance() + Math.max(0.0, amount));
+    }
+
+    public boolean isShiftActive() {
+        return getShiftStartMs() > 0L;
+    }
+
+    public long getShiftStartMs() {
+        return prefs.getLong(KEY_SHIFT_START_MS, 0L);
+    }
+
+    public void startShift() {
+        prefs.edit().putLong(KEY_SHIFT_START_MS, System.currentTimeMillis()).apply();
+    }
+
+    public void stopShift() {
+        prefs.edit().putLong(KEY_SHIFT_START_MS, 0L).apply();
+    }
+
+    public long getShiftElapsedMs() {
+        long start = getShiftStartMs();
+        return start > 0L ? Math.max(0L, System.currentTimeMillis() - start) : 0L;
     }
 
     public List<RideEntry> getAllRides() {
         List<RideEntry> result = new ArrayList<>();
-        String raw = prefs.getString(KEY_RIDES, "[]");
         try {
-            JSONArray array = new JSONArray(raw);
+            JSONArray array = new JSONArray(prefs.getString(KEY_RIDES, "[]"));
             for (int i = 0; i < array.length(); i++) {
                 result.add(RideEntry.fromJson(array.getJSONObject(i)));
             }
         } catch (JSONException ignored) {
-            // Return whatever parsed cleanly.
         }
         Collections.sort(result, (a, b) -> Long.compare(b.getTimestampMs(), a.getTimestampMs()));
         return result;
@@ -86,13 +131,31 @@ public class RiderRepository {
         List<RideEntry> all = getAllRides();
         all.add(0, entry);
         saveRides(all);
+        adjustWalletForRide(entry, -1.0);
+        pushUndoItem("ride", entry.getId(), "Ride " + CurrencyFormatter.formatPeso(entry.getGrossFare()));
+    }
+
+    public void updateRide(RideEntry updated) {
+        List<RideEntry> all = getAllRides();
+        for (int i = 0; i < all.size(); i++) {
+            RideEntry existing = all.get(i);
+            if (existing.getId().equals(updated.getId())) {
+                adjustWalletForRide(existing, 1.0);
+                all.set(i, updated);
+                adjustWalletForRide(updated, -1.0);
+                saveRides(all);
+                return;
+            }
+        }
     }
 
     public void deleteRide(String rideId) {
         List<RideEntry> all = getAllRides();
         List<RideEntry> kept = new ArrayList<>();
         for (RideEntry entry : all) {
-            if (!entry.getId().equals(rideId)) {
+            if (entry.getId().equals(rideId)) {
+                adjustWalletForRide(entry, 1.0);
+            } else {
                 kept.add(entry);
             }
         }
@@ -101,14 +164,12 @@ public class RiderRepository {
 
     public List<ExpenseEntry> getAllExpenses() {
         List<ExpenseEntry> result = new ArrayList<>();
-        String raw = prefs.getString(KEY_EXPENSES, "[]");
         try {
-            JSONArray array = new JSONArray(raw);
+            JSONArray array = new JSONArray(prefs.getString(KEY_EXPENSES, "[]"));
             for (int i = 0; i < array.length(); i++) {
                 result.add(ExpenseEntry.fromJson(array.getJSONObject(i)));
             }
         } catch (JSONException ignored) {
-            // Return whatever parsed cleanly.
         }
         Collections.sort(result, (a, b) -> Long.compare(b.getTimestampMs(), a.getTimestampMs()));
         return result;
@@ -128,6 +189,18 @@ public class RiderRepository {
         List<ExpenseEntry> all = getAllExpenses();
         all.add(0, entry);
         saveExpenses(all);
+        pushUndoItem("expense", entry.getId(), entry.getCategory() + " " + CurrencyFormatter.formatPeso(entry.getAmount()));
+    }
+
+    public void updateExpense(ExpenseEntry updated) {
+        List<ExpenseEntry> all = getAllExpenses();
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getId().equals(updated.getId())) {
+                all.set(i, updated);
+                saveExpenses(all);
+                return;
+            }
+        }
     }
 
     public void deleteExpense(String expenseId) {
@@ -141,10 +214,48 @@ public class RiderRepository {
         saveExpenses(kept);
     }
 
+    public boolean canUndo() {
+        try {
+            return new JSONArray(prefs.getString(KEY_UNDO_STACK, "[]")).length() > 0;
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
+    @Nullable
+    public String undoLastAction() {
+        try {
+            JSONArray stack = new JSONArray(prefs.getString(KEY_UNDO_STACK, "[]"));
+            if (stack.length() == 0) {
+                return null;
+            }
+            JSONObject top = stack.getJSONObject(stack.length() - 1);
+            JSONArray next = new JSONArray();
+            for (int i = 0; i < stack.length() - 1; i++) {
+                next.put(stack.getJSONObject(i));
+            }
+            prefs.edit().putString(KEY_UNDO_STACK, next.toString()).apply();
+
+            String type = top.optString("type");
+            String id = top.optString("id");
+            String label = top.optString("label", "entry");
+            if ("ride".equals(type)) {
+                deleteRide(id);
+            } else if ("expense".equals(type)) {
+                deleteExpense(id);
+            }
+            return label;
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
     public void clearDate(String dateKey) {
         List<RideEntry> keptRides = new ArrayList<>();
         for (RideEntry entry : getAllRides()) {
-            if (!dateKey.equals(entry.getDateKey())) {
+            if (dateKey.equals(entry.getDateKey())) {
+                adjustWalletForRide(entry, 1.0);
+            } else {
                 keptRides.add(entry);
             }
         }
@@ -217,9 +328,8 @@ public class RiderRepository {
 
     public List<HotspotZone> getBookerPins() {
         List<HotspotZone> pins = new ArrayList<>();
-        String raw = prefs.getString(KEY_BOOKER_PINS, "[]");
         try {
-            JSONArray array = new JSONArray(raw);
+            JSONArray array = new JSONArray(prefs.getString(KEY_BOOKER_PINS, "[]"));
             for (int i = 0; i < array.length(); i++) {
                 pins.add(HotspotZone.fromJson(array.getJSONObject(i)));
             }
@@ -234,6 +344,55 @@ public class RiderRepository {
         saveBookerPins(all);
     }
 
+    /**
+     * Records a pickup from a real ride; merges with any user pin within 250m and scales demand tier.
+     */
+    public void recordRidePickupSpot(String spotName, double lat, double lon, double fare) {
+        List<HotspotZone> all = getBookerPins();
+        float[] dist = new float[1];
+        for (int i = 0; i < all.size(); i++) {
+            HotspotZone existing = all.get(i);
+            Location.distanceBetween(lat, lon, existing.getLatitude(), existing.getLongitude(), dist);
+            if (dist[0] <= 250f) {
+                int nextCount = existing.getBookingCount() + 1;
+                double nextFareTotal = existing.getTotalFareLogged() + Math.max(0.0, fare);
+                double nextIntensity = intensityForBookings(nextCount);
+                String info = nextCount + " logged bookings • Avg "
+                        + CurrencyFormatter.formatPeso(nextFareTotal / nextCount);
+                all.set(i, new HotspotZone(
+                        existing.getId(),
+                        existing.getName(),
+                        "My Pickup Hub",
+                        existing.getLatitude(),
+                        existing.getLongitude(),
+                        nextIntensity,
+                        info,
+                        true,
+                        nextCount,
+                        nextFareTotal
+                ));
+                saveBookerPins(all);
+                return;
+            }
+        }
+
+        String label = (spotName == null || spotName.trim().isEmpty()) ? "Pickup Spot" : spotName.trim();
+        String info = "1 logged booking" + (fare > 0 ? " • " + CurrencyFormatter.formatPeso(fare) : "");
+        all.add(0, new HotspotZone(
+                UUID.randomUUID().toString(),
+                label,
+                "My Pickup Hub",
+                lat,
+                lon,
+                intensityForBookings(1),
+                info,
+                true,
+                1,
+                Math.max(0.0, fare)
+        ));
+        saveBookerPins(all);
+    }
+
     public void deleteBookerPin(String pinId) {
         List<HotspotZone> all = getBookerPins();
         List<HotspotZone> kept = new ArrayList<>();
@@ -245,15 +404,119 @@ public class RiderRepository {
         saveBookerPins(kept);
     }
 
-    private void saveBookerPins(List<HotspotZone> pins) {
-        JSONArray array = new JSONArray();
-        for (HotspotZone zone : pins) {
-            try {
-                array.put(zone.toJson());
-            } catch (JSONException ignored) {
-            }
+    public String exportBackupJson() throws JSONException {
+        JSONObject root = new JSONObject();
+        root.put("version", 1);
+        root.put("commissionRate", getCommissionRate());
+        root.put("dailyGoal", getDailyGoal());
+        root.put("walletEnabled", isWalletEnabled());
+        root.put("walletBalance", getWalletBalance());
+        root.put("rides", new JSONArray(prefs.getString(KEY_RIDES, "[]")));
+        root.put("expenses", new JSONArray(prefs.getString(KEY_EXPENSES, "[]")));
+        root.put("bookerPins", new JSONArray(prefs.getString(KEY_BOOKER_PINS, "[]")));
+        return root.toString(2);
+    }
+
+    public void importBackupJson(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        setCommissionRate(root.optDouble("commissionRate", DEFAULT_COMMISSION_RATE));
+        setDailyGoal(root.optDouble("dailyGoal", DEFAULT_DAILY_GOAL));
+        setWalletEnabled(root.optBoolean("walletEnabled", false));
+        setWalletBalance(root.optDouble("walletBalance", 0.0));
+
+        JSONArray rides = root.optJSONArray("rides");
+        JSONArray expenses = root.optJSONArray("expenses");
+        JSONArray pins = root.optJSONArray("bookerPins");
+
+        prefs.edit()
+                .putString(KEY_RIDES, rides != null ? rides.toString() : "[]")
+                .putString(KEY_EXPENSES, expenses != null ? expenses.toString() : "[]")
+                .putString(KEY_BOOKER_PINS, pins != null ? pins.toString() : "[]")
+                .putString(KEY_UNDO_STACK, "[]")
+                .apply();
+    }
+
+    public String exportCsv() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Type,Date,Time,CategoryOrMethod,GrossOrAmount,Commission,Tip,Net,Note\n");
+        for (RideEntry ride : getAllRides()) {
+            sb.append("RIDE,")
+                    .append(csvEscape(ride.getDateKey())).append(",")
+                    .append(csvEscape(CurrencyFormatter.formatTime(ride.getTimestampMs()))).append(",")
+                    .append(csvEscape(ride.getPaymentMethod())).append(",")
+                    .append(String.format(Locale.US, "%.2f", ride.getGrossFare())).append(",")
+                    .append(String.format(Locale.US, "%.2f", ride.getCommissionAmount())).append(",")
+                    .append(String.format(Locale.US, "%.2f", ride.getTip())).append(",")
+                    .append(String.format(Locale.US, "%.2f", ride.getNetEarnings())).append(",")
+                    .append(csvEscape(ride.getNote()))
+                    .append("\n");
         }
-        prefs.edit().putString(KEY_BOOKER_PINS, array.toString()).apply();
+        for (ExpenseEntry exp : getAllExpenses()) {
+            sb.append("EXPENSE,")
+                    .append(csvEscape(exp.getDateKey())).append(",")
+                    .append(csvEscape(CurrencyFormatter.formatTime(exp.getTimestampMs()))).append(",")
+                    .append(csvEscape(exp.getCategory())).append(",")
+                    .append(String.format(Locale.US, "%.2f", exp.getAmount())).append(",0.00,0.00,")
+                    .append(String.format(Locale.US, "-%.2f", exp.getAmount())).append(",")
+                    .append(csvEscape(exp.getNote()))
+                    .append("\n");
+        }
+        return sb.toString();
+    }
+
+    private static double intensityForBookings(int count) {
+        if (count >= 6) {
+            return 0.93;
+        }
+        if (count >= 3) {
+            return 0.74;
+        }
+        return 0.50;
+    }
+
+    private void adjustWalletForRide(RideEntry entry, double sign) {
+        if (!isWalletEnabled()) {
+            return;
+        }
+        if (RideEntry.PAYMENT_CASH.equals(entry.getPaymentMethod())) {
+            setWalletBalance(getWalletBalance() + (sign * entry.getCommissionAmount()));
+        }
+    }
+
+    private void pushUndoItem(String type, String id, String label) {
+        try {
+            JSONArray stack = new JSONArray(prefs.getString(KEY_UNDO_STACK, "[]"));
+            JSONObject item = new JSONObject();
+            item.put("type", type);
+            item.put("id", id);
+            item.put("label", label);
+            stack.put(item);
+            if (stack.length() > 10) {
+                JSONArray trimmed = new JSONArray();
+                for (int i = stack.length() - 10; i < stack.length(); i++) {
+                    trimmed.put(stack.getJSONObject(i));
+                }
+                stack = trimmed;
+            }
+            prefs.edit().putString(KEY_UNDO_STACK, stack.toString()).apply();
+        } catch (JSONException ignored) {
+        }
+    }
+
+    private static String csvEscape(String value) {
+        if (value == null) {
+            return "";
+        }
+        String clean = value.replace("\"", "\"\"");
+        return "\"" + clean + "\"";
+    }
+
+    private double getDouble(String key, double fallback) {
+        return Double.longBitsToDouble(prefs.getLong(key, Double.doubleToRawLongBits(fallback)));
+    }
+
+    private void putDouble(String key, double value) {
+        prefs.edit().putLong(key, Double.doubleToRawLongBits(value)).apply();
     }
 
     private void saveRides(List<RideEntry> rides) {
@@ -276,5 +539,16 @@ public class RiderRepository {
             }
         }
         prefs.edit().putString(KEY_EXPENSES, array.toString()).apply();
+    }
+
+    private void saveBookerPins(List<HotspotZone> pins) {
+        JSONArray array = new JSONArray();
+        for (HotspotZone zone : pins) {
+            try {
+                array.put(zone.toJson());
+            } catch (JSONException ignored) {
+            }
+        }
+        prefs.edit().putString(KEY_BOOKER_PINS, array.toString()).apply();
     }
 }
