@@ -54,6 +54,14 @@ public final class ChangelogProvider {
     public static List<ChangelogEntry> getEntries(ChangeType filter) {
         List<ChangelogEntry> all = new ArrayList<>();
 
+        // v1.9.0
+        all.add(new ChangelogEntry("v1.9.0", "2026-12-08", ChangeType.ADDED,
+                "Ride Screenshot / Receipt Upload (Offline OCR)",
+                "Upload Angkas or MC-taxi completed ride screenshots from the Dashboard, Sidebar, Log Ride dialog, or Riders Bot to auto-extract Total Earnings, Total Payment, Payment Method, Booking ID, and pickup/dropoff route into Logged Rides and History."));
+        all.add(new ChangelogEntry("v1.9.0", "2026-12-08", ChangeType.ADDED,
+                "History Day Breakdown & Attached Receipt Viewer",
+                "Tap any date card in History to inspect all rides and expenses for that day and view attached ride screenshots anytime."));
+
         // v1.8.0
         all.add(new ChangelogEntry("v1.8.0", "2026-12-08", ChangeType.ADDED,
                 "Riders Bot (On-Device AI Assistant)",

@@ -27,6 +27,10 @@
                 android:icon="@drawable/ic_dashboard"
                 android:title="+ Log Completed Ride" />
             <item
+                android:id="@+id/drawer_import_screenshot"
+                android:icon="@drawable/ic_share"
+                android:title="Import Ride Screenshot (OCR)" />
+            <item
                 android:id="@+id/drawer_add_expense"
                 android:icon="@drawable/ic_tune"
                 android:title="+ Log Expense" />

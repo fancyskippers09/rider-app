@@ -18,7 +18,20 @@ import java.util.List;
  */
 public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryViewHolder> {
 
+    public interface OnDayClickListener {
+        void onDayClick(DailySummary summary);
+    }
+
     private final List<DailySummary> items = new ArrayList<>();
+    private final OnDayClickListener listener;
+
+    public HistoryAdapter() {
+        this(null);
+    }
+
+    public HistoryAdapter(OnDayClickListener listener) {
+        this.listener = listener;
+    }
 
     public void submitData(List<DailySummary> summaries) {
         items.clear();
@@ -36,7 +49,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
 
     @Override
     public void onBindViewHolder(@NonNull HistoryViewHolder holder, int position) {
-        holder.bind(items.get(position));
+        holder.bind(items.get(position), listener);
     }
 
     @Override
@@ -56,7 +69,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
             metaText = itemView.findViewById(R.id.historyMetaText);
         }
 
-        void bind(DailySummary summary) {
+        void bind(DailySummary summary, OnDayClickListener listener) {
             dateText.setText(CurrencyFormatter.formatDisplayDate(summary.getDateKey()));
 
             double net = summary.getNetProfit();
@@ -71,7 +84,9 @@ public class HistoryAdapter extends RecyclerView.Adapter<HistoryAdapter.HistoryV
                             + " • Comm -" + CurrencyFormatter.formatPeso(summary.getTotalCommission())
                             + " • Tips +" + CurrencyFormatter.formatPeso(summary.getTotalTips())
                             + " • Exp -" + CurrencyFormatter.formatPeso(summary.getTotalExpenses())
+                            + " • Tap to view rides"
             );
+            itemView.setOnClickListener(listener == null ? null : v -> listener.onDayClick(summary));
         }
     }
 }

@@ -5,8 +5,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,6 +48,7 @@ import com.fancyskippers.riderapp.model.ExpenseEntry;
 import com.fancyskippers.riderapp.model.HotspotZone;
 import com.fancyskippers.riderapp.model.RideEntry;
 import com.fancyskippers.riderapp.net.RouteFetcher;
+import com.fancyskippers.riderapp.ocr.AngkasScreenshotParser;
 import com.fancyskippers.riderapp.service.FloatingBubbleService;
 import com.fancyskippers.riderapp.ui.ActivityAdapter;
 import com.fancyskippers.riderapp.ui.ChangelogAdapter;
@@ -53,6 +57,10 @@ import com.fancyskippers.riderapp.ui.HeatmapOverlay;
 import com.fancyskippers.riderapp.ui.HistoryAdapter;
 import com.fancyskippers.riderapp.ui.HotspotCardAdapter;
 import com.fancyskippers.riderapp.util.CurrencyFormatter;
+import com.fancyskippers.riderapp.util.ScreenshotStorage;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -307,6 +315,18 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 }
             });
 
+    private boolean screenshotRequestedFromBot = false;
+    private String pendingScreenshotDateKey = "";
+    private Runnable activeHistoryDayReload = null;
+    private final ActivityResultLauncher<String> screenshotPickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.GetContent(), uri -> {
+                if (uri != null) {
+                    processUploadedScreenshot(uri);
+                } else {
+                    screenshotRequestedFromBot = false;
+                }
+            });
+
     @Override
     public void onDeleteExpense(ExpenseEntry entry) {
         new MaterialAlertDialogBuilder(this)
@@ -329,9 +349,15 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete", (dialog, which) -> {
                     repository.deleteRide(entry.getId());
+                    ScreenshotStorage.deleteIfOwned(this, entry.getScreenshotPath());
                     refreshUi();
                 })
                 .show();
+    }
+
+    @Override
+    public void onViewScreenshot(RideEntry entry) {
+        showScreenshotViewerDialog(entry);
     }
 
     @Override
@@ -988,6 +1014,9 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             updateGpsBanner();
         }
         syncBubbleIfRunning();
+        if (activeHistoryDayReload != null) {
+            activeHistoryDayReload.run();
+        }
     }
 
     private void renderCustomFeatureRows(LinearLayout container, TextView emptyText) {
@@ -1265,6 +1294,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         findViewById(R.id.btnOpenDrawer).setOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.START));
         findViewById(R.id.btnWhatsNew).setOnClickListener(v -> showChangelogDialog(ChangeType.ALL));
         findViewById(R.id.btnAddRide).setOnClickListener(v -> showRideDialog(null));
+        findViewById(R.id.btnImportScreenshot).setOnClickListener(v -> launchScreenshotPicker(false));
         findViewById(R.id.btnAddExpense).setOnClickListener(v -> showExpenseDialog(null));
         btnQuickCalc.setOnClickListener(v -> showQuickCalcDialog());
         btnSettings.setOnClickListener(v -> showSettingsDialog());
@@ -1479,6 +1509,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
 
     private void setupBotActions() {
         findViewById(R.id.btnSendBot).setOnClickListener(v -> sendBotQueryFromInput());
+        findViewById(R.id.btnBotUpload).setOnClickListener(v -> launchScreenshotPicker(true));
+        findViewById(R.id.chipBotUpload).setOnClickListener(v -> launchScreenshotPicker(true));
         inputBotMessage.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 sendBotQueryFromInput();
@@ -1649,7 +1681,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         todayRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         todayRecyclerView.setAdapter(activityAdapter);
 
-        historyAdapter = new HistoryAdapter();
+        historyAdapter = new HistoryAdapter(this::showHistoryDayDialog);
         historyRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         historyRecyclerView.setAdapter(historyAdapter);
 
@@ -1700,6 +1732,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 bottomNavigation.setSelectedItemId(R.id.nav_history);
             } else if (id == R.id.drawer_add_ride) {
                 showRideDialog(null);
+            } else if (id == R.id.drawer_import_screenshot) {
+                launchScreenshotPicker(false);
             } else if (id == R.id.drawer_add_expense) {
                 showExpenseDialog(null);
             } else if (id == R.id.drawer_bubble) {
@@ -2098,6 +2132,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     private void showRideDialog(@Nullable RideEntry existing) {
         boolean isEdit = existing != null;
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_add_ride, null);
+        MaterialButton btnUploadScreenshot = dialogView.findViewById(R.id.btnUploadRideScreenshot);
         TextInputEditText inputGross = dialogView.findViewById(R.id.inputGrossFare);
         TextInputEditText inputTip = dialogView.findViewById(R.id.inputTip);
         TextInputEditText inputNote = dialogView.findViewById(R.id.inputRideNote);
@@ -2108,6 +2143,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         double commissionRate = isEdit ? existing.getCommissionRate() : repository.getCommissionRate();
 
         if (isEdit) {
+            btnUploadScreenshot.setVisibility(View.GONE);
             inputGross.setText(String.format(Locale.US, "%.2f", existing.getGrossFare()));
             if (existing.getTip() > 0) {
                 inputTip.setText(String.format(Locale.US, "%.2f", existing.getTip()));
@@ -2134,7 +2170,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             double comm = gross * (commissionRate / 100.0);
             double net = (gross - comm) + tip;
             previewText.setText(
-                    String.format(Locale.US, "Commission (%.0f%%): -%s\nNet Ride Earnings: %s",
+                    String.format(Locale.US, "Commission (%.1f%%): -%s\nNet Ride Earnings: %s",
                             commissionRate,
                             CurrencyFormatter.formatPeso(comm),
                             CurrencyFormatter.formatPeso(net)));
@@ -2142,7 +2178,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         addAfterChangeListener(updatePreview, inputGross, inputTip);
         updatePreview.run();
 
-        new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog rideDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(isEdit ? "Edit Logged Ride" : "Log Completed Ride")
                 .setView(dialogView)
                 .setNegativeButton("Cancel", null)
@@ -2167,7 +2203,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                                 tip,
                                 commissionRate,
                                 paymentMethod,
-                                note);
+                                note,
+                                existing.getScreenshotPath());
                         repository.updateRide(updated);
                     } else {
                         RideEntry entry = new RideEntry(
@@ -2190,7 +2227,421 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                     }
                     refreshUi();
                 })
+                .create();
+        btnUploadScreenshot.setOnClickListener(v -> {
+            rideDialog.dismiss();
+            launchScreenshotPicker(false);
+        });
+        rideDialog.show();
+    }
+
+    private void launchScreenshotPicker(boolean fromBot) {
+        launchScreenshotPicker(fromBot, "");
+    }
+
+    private void launchScreenshotPicker(boolean fromBot, String defaultDateKey) {
+        screenshotRequestedFromBot = fromBot;
+        pendingScreenshotDateKey = defaultDateKey == null ? "" : defaultDateKey;
+        screenshotPickerLauncher.launch("image/*");
+    }
+
+    private void processUploadedScreenshot(Uri imageUri) {
+        Toast.makeText(this, "Reading screenshot with offline OCR...", Toast.LENGTH_SHORT).show();
+        backgroundExecutor.execute(() -> {
+            String savedPath = ScreenshotStorage.saveFromUri(this, imageUri);
+            Bitmap ocrBitmap = ScreenshotStorage.loadBitmap(savedPath, 1600);
+            if (ocrBitmap == null) {
+                runOnUiThread(() -> {
+                    screenshotRequestedFromBot = false;
+                    Toast.makeText(this, "Could not load selected image.", Toast.LENGTH_SHORT).show();
+                });
+                return;
+            }
+            InputImage inputImage = InputImage.fromBitmap(ocrBitmap, 0);
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    .process(inputImage)
+                    .addOnSuccessListener(visionText -> {
+                        AngkasScreenshotParser.ParsedRide parsed = AngkasScreenshotParser.parse(
+                                visionText, repository.getCommissionRate());
+                        ocrBitmap.recycle();
+                        showImportScreenshotDialog(savedPath, parsed);
+                    })
+                    .addOnFailureListener(e -> {
+                        AngkasScreenshotParser.ParsedRide empty = AngkasScreenshotParser.parseRawText(
+                                "", repository.getCommissionRate());
+                        ocrBitmap.recycle();
+                        showImportScreenshotDialog(savedPath, empty);
+                    });
+        });
+    }
+
+    private void showImportScreenshotDialog(
+            String screenshotPath,
+            AngkasScreenshotParser.ParsedRide parsed
+    ) {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_import_screenshot, null);
+        android.widget.ImageView previewImg = dialogView.findViewById(R.id.importPreviewImage);
+        TextView ocrStatusText = dialogView.findViewById(R.id.importOcrStatusText);
+        TextInputEditText inputGross = dialogView.findViewById(R.id.inputImportGross);
+        TextInputEditText inputNet = dialogView.findViewById(R.id.inputImportNet);
+        TextInputEditText inputDate = dialogView.findViewById(R.id.inputImportDate);
+        TextInputEditText inputTip = dialogView.findViewById(R.id.inputImportTip);
+        MaterialButtonToggleGroup paymentToggle = dialogView.findViewById(R.id.toggleImportPayment);
+        TextInputEditText inputNote = dialogView.findViewById(R.id.inputImportNote);
+        MaterialCheckBox pinPickupBox = dialogView.findViewById(R.id.checkboxImportPinPickup);
+        TextView summaryText = dialogView.findViewById(R.id.textImportSummary);
+        MaterialButton btnToggleRawOcr = dialogView.findViewById(R.id.btnToggleRawOcr);
+        TextView textRawOcr = dialogView.findViewById(R.id.textRawOcr);
+
+        Bitmap thumb = ScreenshotStorage.loadBitmap(screenshotPath, 900);
+        if (thumb != null) {
+            previewImg.setImageBitmap(thumb);
+        }
+
+        if (parsed.hasCoreAmounts()) {
+            ocrStatusText.setText(String.format(
+                    Locale.US,
+                    "OCR Detected: Gross %s • Net %s (%s)",
+                    CurrencyFormatter.formatPeso(parsed.grossFare),
+                    CurrencyFormatter.formatPeso(parsed.netEarnings),
+                    RideEntry.PAYMENT_CASHLESS.equals(parsed.paymentMethod) ? "Cashless" : "Cash"));
+        } else {
+            ocrStatusText.setText("Could not detect fare automatically — enter the amounts below to save with this receipt.");
+        }
+
+        if (parsed.grossFare > 0.0) {
+            inputGross.setText(String.format(Locale.US, "%.2f", parsed.grossFare));
+        }
+        if (parsed.netEarnings > 0.0) {
+            inputNet.setText(String.format(Locale.US, "%.2f", parsed.netEarnings));
+        }
+        String defaultDate = !pendingScreenshotDateKey.isEmpty()
+                ? pendingScreenshotDateKey
+                : CurrencyFormatter.todayDateKey();
+        pendingScreenshotDateKey = "";
+        inputDate.setText(defaultDate);
+        paymentToggle.check(RideEntry.PAYMENT_CASHLESS.equals(parsed.paymentMethod)
+                ? R.id.btnImportPayCashless
+                : R.id.btnImportPayCash);
+        inputNote.setText(parsed.buildSuggestedNote());
+
+        String pickupQuery = parsed.buildPickupGeocodeQuery();
+        if (!pickupQuery.isEmpty()) {
+            pinPickupBox.setText("Pin pickup to Heatmap (" + parsed.pickupTitle + ")");
+            pinPickupBox.setChecked(true);
+        } else {
+            pinPickupBox.setChecked(hasLocationPermission() && repository.isAutoTagHeatmapEnabled());
+        }
+
+        textRawOcr.setText(parsed.rawText.isEmpty() ? "(No OCR text detected)" : parsed.rawText);
+        btnToggleRawOcr.setOnClickListener(v -> {
+            boolean showing = textRawOcr.getVisibility() == View.VISIBLE;
+            textRawOcr.setVisibility(showing ? View.GONE : View.VISIBLE);
+            btnToggleRawOcr.setText(showing ? "Show Raw OCR Text" : "Hide Raw OCR Text");
+        });
+
+        Runnable updateImportSummary = () -> {
+            double gross = parseDoubleOrZero(inputGross);
+            double netField = parseDoubleOrZero(inputNet);
+            double tip = parseDoubleOrZero(inputTip);
+            double commRate;
+            if (gross > 0.0 && netField > 0.0 && netField <= gross) {
+                commRate = ((gross - netField) / gross) * 100.0;
+            } else {
+                commRate = repository.getCommissionRate();
+            }
+            double baseNet = gross - (gross * (commRate / 100.0));
+            double totalTakeHome = baseNet + tip;
+            summaryText.setText(String.format(
+                    Locale.US,
+                    "Take-Home Preview: %s • Effective Deduction: %.1f%% (-%s)",
+                    CurrencyFormatter.formatPeso(totalTakeHome),
+                    commRate,
+                    CurrencyFormatter.formatPeso(gross - baseNet)));
+        };
+        addAfterChangeListener(updateImportSummary, inputGross, inputNet, inputTip);
+        updateImportSummary.run();
+
+        final boolean[] savedFlag = {false};
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Import Ride Screenshot")
+                .setView(dialogView)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save to Log & History", (d, which) -> {
+                    double gross = parseDoubleOrZero(inputGross);
+                    if (gross <= 0.0) {
+                        Toast.makeText(this, "Enter a Gross / Total Payment > 0", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    double netField = parseDoubleOrZero(inputNet);
+                    double tip = parseDoubleOrZero(inputTip);
+                    double commRate;
+                    if (netField > 0.0 && netField <= gross) {
+                        commRate = ((gross - netField) / gross) * 100.0;
+                    } else {
+                        commRate = repository.getCommissionRate();
+                    }
+
+                    String rawDate = inputDate.getText() == null ? "" : inputDate.getText().toString().trim();
+                    String dateKey = normalizeDateKeyOrToday(rawDate);
+                    long timestampMs = resolveTimestampForDateKey(dateKey);
+                    String paymentMethod = paymentToggle.getCheckedButtonId() == R.id.btnImportPayCashless
+                            ? RideEntry.PAYMENT_CASHLESS
+                            : RideEntry.PAYMENT_CASH;
+                    String note = inputNote.getText() == null ? "" : inputNote.getText().toString().trim();
+
+                    RideEntry entry = new RideEntry(
+                            UUID.randomUUID().toString(),
+                            dateKey,
+                            timestampMs,
+                            gross,
+                            tip,
+                            commRate,
+                            paymentMethod,
+                            note,
+                            screenshotPath);
+                    repository.addRide(entry);
+                    savedFlag[0] = true;
+
+                    if (pinPickupBox.isChecked()) {
+                        if (!pickupQuery.isEmpty()) {
+                            pinGeocodedAddressToHeatmap(
+                                    parsed.pickupTitle.isEmpty() ? note : parsed.pickupTitle,
+                                    pickupQuery,
+                                    gross);
+                        } else {
+                            Location loc = getBestCurrentLocation();
+                            if (loc != null) {
+                                repository.recordRidePickupSpot(note, loc.getLatitude(), loc.getLongitude(), gross);
+                            }
+                        }
+                    }
+
+                    refreshUi();
+                    Toast.makeText(
+                            this,
+                            "Imported " + CurrencyFormatter.formatPeso(entry.getNetEarnings()) + " net (" + dateKey + ")",
+                            Toast.LENGTH_SHORT).show();
+
+                    if (screenshotRequestedFromBot) {
+                        screenshotRequestedFromBot = false;
+                        if (chatAdapter != null && botRecyclerView != null) {
+                            String botNote = "Imported ride from screenshot (" + dateKey + "):\n"
+                                    + "• Gross Payment: " + CurrencyFormatter.formatPeso(gross) + "\n"
+                                    + "• Net Earnings: " + CurrencyFormatter.formatPeso(entry.getNetEarnings()) + "\n"
+                                    + "• Method: " + (RideEntry.PAYMENT_CASHLESS.equals(paymentMethod) ? "Cashless" : "Cash")
+                                    + (note.isEmpty() ? "" : "\n• Route: " + note)
+                                    + "\nReflected in Logged Rides & History!";
+                            chatAdapter.addMessage(new ChatMessage(botNote, false, System.currentTimeMillis(), null));
+                            botRecyclerView.scrollToPosition(chatAdapter.getItemCount() - 1);
+                        }
+                    }
+                })
+                .create();
+
+        dialog.setOnDismissListener(d -> {
+            if (!savedFlag[0]) {
+                ScreenshotStorage.deleteIfOwned(this, screenshotPath);
+                screenshotRequestedFromBot = false;
+            }
+        });
+        dialog.show();
+    }
+
+    private void showScreenshotViewerDialog(RideEntry entry) {
+        if (entry == null || !entry.hasScreenshot()) {
+            Toast.makeText(this, "No screenshot attached to this ride.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Bitmap full = ScreenshotStorage.loadBitmap(entry.getScreenshotPath(), 1600);
+        if (full == null) {
+            Toast.makeText(this, "Screenshot file was removed.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_view_screenshot, null);
+        TextView caption = view.findViewById(R.id.screenshotCaptionText);
+        android.widget.ImageView img = view.findViewById(R.id.fullScreenshotImage);
+
+        caption.setText(String.format(
+                Locale.US,
+                "%s • %s\nGross %s • Net %s%s",
+                CurrencyFormatter.formatDisplayDate(entry.getDateKey()),
+                CurrencyFormatter.formatTime(entry.getTimestampMs()),
+                CurrencyFormatter.formatPeso(entry.getGrossFare()),
+                CurrencyFormatter.formatPeso(entry.getNetEarnings()),
+                entry.getNote().isEmpty() ? "" : "\n" + entry.getNote()));
+        img.setImageBitmap(full);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Ride Receipt Screenshot")
+                .setView(view)
+                .setPositiveButton("Close", null)
                 .show();
+    }
+
+    private void showHistoryDayDialog(DailySummary summary) {
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_history_day, null);
+        TextView summaryView = view.findViewById(R.id.historyDaySummaryText);
+        RecyclerView rv = view.findViewById(R.id.historyDayRecyclerView);
+        TextView emptyView = view.findViewById(R.id.historyDayEmptyText);
+
+        String dateKey = summary.getDateKey();
+        rv.setLayoutManager(new LinearLayoutManager(this));
+
+        Runnable[] reload = new Runnable[1];
+        ActivityAdapter dayAdapter = new ActivityAdapter(new ActivityAdapter.EntryActionListener() {
+            @Override
+            public void onEditRide(RideEntry entry) {
+                showRideDialog(entry);
+            }
+
+            @Override
+            public void onDeleteRide(RideEntry entry) {
+                new MaterialAlertDialogBuilder(MainActivity.this)
+                        .setTitle("Delete Ride?")
+                        .setMessage("Remove ride (" + CurrencyFormatter.formatPeso(entry.getGrossFare()) + " gross)?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (d, w) -> {
+                            repository.deleteRide(entry.getId());
+                            ScreenshotStorage.deleteIfOwned(MainActivity.this, entry.getScreenshotPath());
+                            refreshUi();
+                            if (reload[0] != null) {
+                                reload[0].run();
+                            }
+                        })
+                        .show();
+            }
+
+            @Override
+            public void onViewScreenshot(RideEntry entry) {
+                showScreenshotViewerDialog(entry);
+            }
+
+            @Override
+            public void onEditExpense(ExpenseEntry entry) {
+                showExpenseDialog(entry);
+            }
+
+            @Override
+            public void onDeleteExpense(ExpenseEntry entry) {
+                new MaterialAlertDialogBuilder(MainActivity.this)
+                        .setTitle("Delete Expense?")
+                        .setMessage("Remove " + entry.getCategory() + " (" + CurrencyFormatter.formatPeso(entry.getAmount()) + ")?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete", (d, w) -> {
+                            repository.deleteExpense(entry.getId());
+                            refreshUi();
+                            if (reload[0] != null) {
+                                reload[0].run();
+                            }
+                        })
+                        .show();
+            }
+        });
+        rv.setAdapter(dayAdapter);
+
+        reload[0] = () -> {
+            DailySummary fresh = repository.calculateSummary(dateKey);
+            summaryView.setText(String.format(
+                    Locale.US,
+                    "%d trips • Gross %s • Comm -%s • Exp -%s • Net %s",
+                    fresh.getRideCount(),
+                    CurrencyFormatter.formatPeso(fresh.getTotalGross()),
+                    CurrencyFormatter.formatPeso(fresh.getTotalCommission()),
+                    CurrencyFormatter.formatPeso(fresh.getTotalExpenses()),
+                    CurrencyFormatter.formatPeso(fresh.getNetProfit())));
+            List<RideEntry> dayRides = repository.getRidesForDate(dateKey);
+            List<ExpenseEntry> dayExpenses = repository.getExpensesForDate(dateKey);
+            dayAdapter.submitData(dayRides, dayExpenses);
+            boolean empty = dayRides.isEmpty() && dayExpenses.isEmpty();
+            emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
+            rv.setVisibility(empty ? View.GONE : View.VISIBLE);
+        };
+        reload[0].run();
+        activeHistoryDayReload = reload[0];
+
+        androidx.appcompat.app.AlertDialog dayDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(CurrencyFormatter.formatDisplayDate(dateKey))
+                .setView(view)
+                .setNeutralButton("Import Screenshot", (d, w) -> launchScreenshotPicker(false, dateKey))
+                .setPositiveButton("Done", (d, w) -> refreshUi())
+                .create();
+        dayDialog.setOnDismissListener(d -> activeHistoryDayReload = null);
+        dayDialog.show();
+    }
+
+    private String normalizeDateKeyOrToday(String input) {
+        if (input != null && input.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                sdf.setLenient(false);
+                Date parsed = sdf.parse(input);
+                if (parsed != null) {
+                    return sdf.format(parsed);
+                }
+            } catch (ParseException ignored) {
+            }
+        }
+        return CurrencyFormatter.todayDateKey();
+    }
+
+    private long resolveTimestampForDateKey(String dateKey) {
+        if (CurrencyFormatter.todayDateKey().equals(dateKey)) {
+            return System.currentTimeMillis();
+        }
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            Date d = sdf.parse(dateKey);
+            if (d != null) {
+                return d.getTime() + (12L * 60L * 60L * 1000L);
+            }
+        } catch (ParseException ignored) {
+        }
+        return System.currentTimeMillis();
+    }
+
+    private void pinGeocodedAddressToHeatmap(String label, String addressQuery, double grossFare) {
+        if (!Geocoder.isPresent()) {
+            Location loc = getBestCurrentLocation();
+            if (loc != null) {
+                repository.recordRidePickupSpot(label, loc.getLatitude(), loc.getLongitude(), grossFare);
+            }
+            return;
+        }
+        Geocoder geocoder = new Geocoder(this, new Locale("en", "PH"));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocationName(addressQuery, 1, new Geocoder.GeocodeListener() {
+                @Override
+                public void onGeocode(@NonNull List<Address> addresses) {
+                    if (!addresses.isEmpty()) {
+                        Address addr = addresses.get(0);
+                        runOnUiThread(() -> {
+                            repository.recordRidePickupSpot(label, addr.getLatitude(), addr.getLongitude(), grossFare);
+                            renderHeatmap();
+                        });
+                    }
+                }
+            });
+        } else {
+            runLegacyPickupGeocode(geocoder, label, addressQuery, grossFare);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void runLegacyPickupGeocode(Geocoder geocoder, String label, String addressQuery, double grossFare) {
+        backgroundExecutor.execute(() -> {
+            try {
+                List<Address> addresses = geocoder.getFromLocationName(addressQuery, 1);
+                if (addresses != null && !addresses.isEmpty()) {
+                    Address addr = addresses.get(0);
+                    runOnUiThread(() -> {
+                        repository.recordRidePickupSpot(label, addr.getLatitude(), addr.getLongitude(), grossFare);
+                        renderHeatmap();
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private void showSelectedZoneCard(HotspotZone zone) {

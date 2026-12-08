@@ -25,6 +25,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
     public interface EntryActionListener {
         void onEditRide(RideEntry entry);
         void onDeleteRide(RideEntry entry);
+        void onViewScreenshot(RideEntry entry);
         void onEditExpense(ExpenseEntry entry);
         void onDeleteExpense(ExpenseEntry entry);
     }
@@ -90,6 +91,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
         private final TextView detailText;
         private final TextView noteText;
         private final TextView amountText;
+        private final MaterialButton btnReceipt;
         private final MaterialButton btnDelete;
 
         EntryViewHolder(@NonNull View itemView) {
@@ -99,6 +101,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             detailText = itemView.findViewById(R.id.detailText);
             noteText = itemView.findViewById(R.id.noteText);
             amountText = itemView.findViewById(R.id.amountText);
+            btnReceipt = itemView.findViewById(R.id.btnReceipt);
             btnDelete = itemView.findViewById(R.id.btnDelete);
         }
 
@@ -114,7 +117,10 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             String methodLabel = RideEntry.PAYMENT_CASHLESS.equals(ride.getPaymentMethod())
                     ? "CASHLESS"
                     : "CASH";
-            badgeText.setText("RIDE • " + methodLabel);
+            String badgeLabel = ride.hasScreenshot()
+                    ? "RIDE • " + methodLabel + " • OCR"
+                    : "RIDE • " + methodLabel;
+            badgeText.setText(badgeLabel);
             badgeText.setBackgroundColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.angkas_blue_soft));
             badgeText.setTextColor(
@@ -125,7 +131,7 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             StringBuilder details = new StringBuilder();
             details.append("Gross ").append(CurrencyFormatter.formatPeso(ride.getGrossFare()))
                     .append(" • Comm (")
-                    .append(String.format(Locale.US, "%.0f%%", ride.getCommissionRate()))
+                    .append(String.format(Locale.US, "%.1f%%", ride.getCommissionRate()))
                     .append(") -")
                     .append(CurrencyFormatter.formatPeso(ride.getCommissionAmount()));
             if (ride.getTip() > 0) {
@@ -139,6 +145,13 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             amountText.setTextColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.profit_green));
 
+            if (ride.hasScreenshot()) {
+                btnReceipt.setVisibility(View.VISIBLE);
+                btnReceipt.setOnClickListener(v -> listener.onViewScreenshot(ride));
+            } else {
+                btnReceipt.setVisibility(View.GONE);
+                btnReceipt.setOnClickListener(null);
+            }
             itemView.setOnClickListener(v -> listener.onEditRide(ride));
             btnDelete.setOnClickListener(v -> listener.onDeleteRide(ride));
         }
@@ -158,6 +171,8 @@ public class ActivityAdapter extends RecyclerView.Adapter<ActivityAdapter.EntryV
             amountText.setTextColor(
                     ContextCompat.getColor(itemView.getContext(), R.color.expense_red));
 
+            btnReceipt.setVisibility(View.GONE);
+            btnReceipt.setOnClickListener(null);
             itemView.setOnClickListener(v -> listener.onEditExpense(expense));
             btnDelete.setOnClickListener(v -> listener.onDeleteExpense(expense));
         }

@@ -18,6 +18,7 @@ public class RideEntry {
     private final double commissionRate;
     private final String paymentMethod;
     private final String note;
+    private final String screenshotPath;
 
     public RideEntry(
             String id,
@@ -29,6 +30,20 @@ public class RideEntry {
             String paymentMethod,
             String note
     ) {
+        this(id, dateKey, timestampMs, grossFare, tip, commissionRate, paymentMethod, note, "");
+    }
+
+    public RideEntry(
+            String id,
+            String dateKey,
+            long timestampMs,
+            double grossFare,
+            double tip,
+            double commissionRate,
+            String paymentMethod,
+            String note,
+            String screenshotPath
+    ) {
         this.id = id;
         this.dateKey = dateKey;
         this.timestampMs = timestampMs;
@@ -37,6 +52,7 @@ public class RideEntry {
         this.commissionRate = Math.max(0.0, Math.min(100.0, commissionRate));
         this.paymentMethod = PAYMENT_CASHLESS.equals(paymentMethod) ? PAYMENT_CASHLESS : PAYMENT_CASH;
         this.note = note == null ? "" : note.trim();
+        this.screenshotPath = screenshotPath == null ? "" : screenshotPath.trim();
     }
 
     public String getId() {
@@ -71,6 +87,14 @@ public class RideEntry {
         return note;
     }
 
+    public String getScreenshotPath() {
+        return screenshotPath;
+    }
+
+    public boolean hasScreenshot() {
+        return screenshotPath != null && !screenshotPath.isEmpty();
+    }
+
     /** Platform commission deducted from the gross fare. */
     public double getCommissionAmount() {
         return grossFare * (commissionRate / 100.0);
@@ -91,6 +115,9 @@ public class RideEntry {
         obj.put("commissionRate", commissionRate);
         obj.put("paymentMethod", paymentMethod);
         obj.put("note", note);
+        if (!screenshotPath.isEmpty()) {
+            obj.put("screenshotPath", screenshotPath);
+        }
         return obj;
     }
 
@@ -103,7 +130,8 @@ public class RideEntry {
                 obj.optDouble("tip", 0.0),
                 obj.optDouble("commissionRate", 20.0),
                 obj.optString("paymentMethod", PAYMENT_CASH),
-                obj.optString("note", "")
+                obj.optString("note", ""),
+                obj.optString("screenshotPath", "")
         );
     }
 }
