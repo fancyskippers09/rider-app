@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rider App</string>
-    <string name="welcome_message">Starter Android APK build ready.</string>
+    <string name="app_name">Angkas Rider Calc</string>
+    <string name="dashboard_subtitle">Daily Earnings &amp; Expense Tracker</string>
+    <string name="net_take_home_label">Today\'s Net Take-Home</string>
+    <string name="add_ride">+ Ride</string>
+    <string name="add_expense">+ Expense</string>
+    <string name="quick_calc">Quick Calc</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_history">History</string>
+    <string name="empty_today">No rides or expenses logged today yet.\nTap + Ride or + Expense to start tracking.</string>
+    <string name="empty_history">No past days recorded yet.\nYour daily summaries will appear here.</string>
+    <string name="clear_today">Clear Today</string>
+    <string name="settings">Rates &amp; Goal</string>
+    <string name="share">Share</string>
 </resources>
