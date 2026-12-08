@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.location.Location;
 import androidx.annotation.Nullable;
+import com.fancyskippers.riderapp.model.CustomFeature;
 import com.fancyskippers.riderapp.model.DailySummary;
 import com.fancyskippers.riderapp.model.ExpenseEntry;
 import com.fancyskippers.riderapp.model.HotspotZone;
@@ -40,6 +41,8 @@ public class RiderRepository {
     private static final String KEY_FEAT_SHIFT_TIMER = "feat_shift_timer";
     private static final String KEY_FEAT_QUICK_CALC = "feat_quick_calc";
     private static final String KEY_FEAT_AUTO_TAG_HEATMAP = "feat_auto_tag_heatmap";
+    private static final String KEY_FEAT_MAP_ROTATION = "feat_map_rotation";
+    private static final String KEY_CUSTOM_FEATURES = "custom_features_json";
     private static final String KEY_LOW_WALLET_THRESHOLD = "low_wallet_threshold";
     private static final String KEY_QUICK_FUEL_AMOUNT = "quick_fuel_amount";
     private static final String KEY_DEFAULT_BUBBLE_FARE = "default_bubble_fare";
@@ -126,6 +129,14 @@ public class RiderRepository {
 
     public void setAutoTagHeatmapEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_FEAT_AUTO_TAG_HEATMAP, enabled).apply();
+    }
+
+    public boolean isMapRotationEnabled() {
+        return prefs.getBoolean(KEY_FEAT_MAP_ROTATION, true);
+    }
+
+    public void setMapRotationEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FEAT_MAP_ROTATION, enabled).apply();
     }
 
     public double getLowWalletThreshold() {
@@ -488,6 +499,7 @@ public class RiderRepository {
         root.put("rides", new JSONArray(prefs.getString(KEY_RIDES, "[]")));
         root.put("expenses", new JSONArray(prefs.getString(KEY_EXPENSES, "[]")));
         root.put("bookerPins", new JSONArray(prefs.getString(KEY_BOOKER_PINS, "[]")));
+        root.put("customFeatures", new JSONArray(prefs.getString(KEY_CUSTOM_FEATURES, "[]")));
         return root.toString(2);
     }
 
@@ -501,13 +513,66 @@ public class RiderRepository {
         JSONArray rides = root.optJSONArray("rides");
         JSONArray expenses = root.optJSONArray("expenses");
         JSONArray pins = root.optJSONArray("bookerPins");
+        JSONArray custom = root.optJSONArray("customFeatures");
 
         prefs.edit()
                 .putString(KEY_RIDES, rides != null ? rides.toString() : "[]")
                 .putString(KEY_EXPENSES, expenses != null ? expenses.toString() : "[]")
                 .putString(KEY_BOOKER_PINS, pins != null ? pins.toString() : "[]")
+                .putString(KEY_CUSTOM_FEATURES, custom != null ? custom.toString() : "[]")
                 .putString(KEY_UNDO_STACK, "[]")
                 .apply();
+    }
+
+    public List<CustomFeature> getCustomFeatures() {
+        List<CustomFeature> features = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(prefs.getString(KEY_CUSTOM_FEATURES, "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                features.add(CustomFeature.fromJson(array.getJSONObject(i)));
+            }
+        } catch (JSONException ignored) {
+        }
+        return features;
+    }
+
+    public void addCustomFeature(CustomFeature feature) {
+        List<CustomFeature> all = getCustomFeatures();
+        all.add(feature);
+        saveCustomFeatures(all);
+    }
+
+    public void updateCustomFeature(CustomFeature updated) {
+        List<CustomFeature> all = getCustomFeatures();
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getId().equals(updated.getId())) {
+                all.set(i, updated);
+                saveCustomFeatures(all);
+                return;
+            }
+        }
+    }
+
+    public void deleteCustomFeature(String id) {
+        List<CustomFeature> all = getCustomFeatures();
+        List<CustomFeature> kept = new ArrayList<>();
+        for (CustomFeature feature : all) {
+            if (!feature.getId().equals(id)) {
+                kept.add(feature);
+            }
+        }
+        saveCustomFeatures(kept);
+    }
+
+    private void saveCustomFeatures(List<CustomFeature> features) {
+        JSONArray array = new JSONArray();
+        for (CustomFeature feature : features) {
+            try {
+                array.put(feature.toJson());
+            } catch (JSONException ignored) {
+            }
+        }
+        prefs.edit().putString(KEY_CUSTOM_FEATURES, array.toString()).apply();
     }
 
     public String exportCsv() {

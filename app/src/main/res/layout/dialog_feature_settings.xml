@@ -31,6 +31,12 @@
             android:text="Demand Heatmap Map" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchFeatMapRotation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Rotatable Heatmap (2-Finger Twist)" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
             android:id="@+id/switchFeatAutoTag"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -101,5 +107,49 @@
                 android:layout_height="wrap_content"
                 android:inputType="number" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Custom / Future Features Builder -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Added Future Features (Sidebar)"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAddFutureFeature"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="+ Add Feature"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/emptyCustomFeaturesText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="No custom future features added yet. Tap + Add Feature to add one to the sidebar."
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:id="@+id/customFeaturesListContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical" />
     </LinearLayout>
 </ScrollView>

@@ -802,6 +802,26 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
+                <!-- Top-Right Compass / Reset North Pill -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnResetNorth"
+                    style="@style/Widget.Material3.Button.ElevatedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_gravity="top|end"
+                    android:layout_margin="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="N 0°"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="#F2FFFFFF"
+                    app:cornerRadius="18dp" />
+
                 <!-- Bottom-Right Floating Map Action Buttons -->
                 <LinearLayout
                     android:layout_width="wrap_content"

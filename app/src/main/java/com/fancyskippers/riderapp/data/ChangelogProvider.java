@@ -45,6 +45,17 @@ public final class ChangelogProvider {
     public static List<ChangelogEntry> getEntries(ChangeType filter) {
         List<ChangelogEntry> all = new ArrayList<>();
 
+        // v1.6.0
+        all.add(new ChangelogEntry("v1.6.0", ChangeType.ADDED,
+                "Rotatable Heatmap & North Reset",
+                "Rotate the heatmap freely using two-finger twist gestures and tap the Compass/North button to snap back to 0°."));
+        all.add(new ChangelogEntry("v1.6.0", ChangeType.ADDED,
+                "Add Future / Custom Features in Settings & Sidebar",
+                "Create custom future features, checklists, or rider shortcuts in Feature Options & Settings and pin them to the sidebar."));
+        all.add(new ChangelogEntry("v1.6.0", ChangeType.UPDATED,
+                "Sidebar Quick Actions",
+                "Added quick + Ride, + Expense, and dynamic Custom Features section directly in the sidebar."));
+
         // v1.5.0
         all.add(new ChangelogEntry("v1.5.0", ChangeType.ADDED,
                 "Sidebar Navigation Drawer",

@@ -19,10 +19,14 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.SubMenu;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
@@ -41,6 +45,7 @@ import com.fancyskippers.riderapp.data.ChangelogProvider.ChangeType;
 import com.fancyskippers.riderapp.data.HotspotDataProvider;
 import com.fancyskippers.riderapp.data.HotspotDataProvider.TimeWindow;
 import com.fancyskippers.riderapp.data.RiderRepository;
+import com.fancyskippers.riderapp.model.CustomFeature;
 import com.fancyskippers.riderapp.model.DailySummary;
 import com.fancyskippers.riderapp.model.ExpenseEntry;
 import com.fancyskippers.riderapp.model.HotspotZone;
@@ -69,18 +74,24 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.osmdroid.config.Configuration;
 import org.osmdroid.events.MapEventsReceiver;
+import org.osmdroid.events.MapListener;
+import org.osmdroid.events.ScrollEvent;
+import org.osmdroid.events.ZoomEvent;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.MapEventsOverlay;
 import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.gestures.RotationGestureOverlay;
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 
@@ -90,6 +101,8 @@ import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 public class MainActivity extends AppCompatActivity implements ActivityAdapter.EntryActionListener {
 
     private static final GeoPoint METRO_MANILA_CENTER = new GeoPoint(14.5764, 121.0450);
+    private static final int CUSTOM_SIDEBAR_GROUP_ID = 9001;
+    private static final int CUSTOM_SIDEBAR_BASE_ID = 90000;
 
     private RiderRepository repository;
     private ActivityAdapter activityAdapter;
@@ -129,6 +142,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     private TextView btnClearMapSearch;
     private MaterialButton btnClearToday;
     private MaterialButton btnToggleBubble;
+    private MaterialButton btnResetNorth;
     private RecyclerView todayRecyclerView;
     private RecyclerView historyRecyclerView;
     private RecyclerView hotspotRecyclerView;
@@ -139,6 +153,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
     private HeatmapOverlay heatmapOverlay;
     private MyLocationNewOverlay myLocationOverlay;
     private MapEventsOverlay mapEventsOverlay;
+    private RotationGestureOverlay rotationGestureOverlay;
+    private final Map<Integer, CustomFeature> sidebarCustomFeatureMap = new HashMap<>();
 
     private int activeNavId = R.id.nav_dashboard;
     private TimeWindow selectedTimeWindow = TimeWindow.NOW;
@@ -339,6 +355,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         btnClearMapSearch = findViewById(R.id.btnClearMapSearch);
         btnClearToday = findViewById(R.id.btnClearToday);
         btnToggleBubble = findViewById(R.id.btnToggleBubble);
+        btnResetNorth = findViewById(R.id.btnResetNorth);
         todayRecyclerView = findViewById(R.id.todayRecyclerView);
         historyRecyclerView = findViewById(R.id.historyRecyclerView);
         hotspotRecyclerView = findViewById(R.id.hotspotRecyclerView);
@@ -393,6 +410,12 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
 
         findViewById(R.id.btnMyLocation).setOnClickListener(v -> handleMyLocationClick());
         findViewById(R.id.btnPinBooker).setOnClickListener(v -> showPinBookerDialog(null, null));
+        btnResetNorth.setOnClickListener(v -> {
+            if (mapView != null) {
+                mapView.setMapOrientation(0f, true);
+                updateResetNorthLabel();
+            }
+        });
 
         chipGroupMapFilter.setOnCheckedStateChangeListener((group, checkedIds) -> renderHeatmap());
         chipGroupTimeWindow.setOnCheckedStateChangeListener((group, checkedIds) -> {
@@ -568,7 +591,37 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 return true;
             }
         });
+
+        rotationGestureOverlay = new RotationGestureOverlay(mapView);
+        rotationGestureOverlay.setEnabled(repository.isMapRotationEnabled());
+
+        mapView.addMapListener(new MapListener() {
+            @Override
+            public boolean onScroll(ScrollEvent event) {
+                updateResetNorthLabel();
+                return false;
+            }
+
+            @Override
+            public boolean onZoom(ZoomEvent event) {
+                updateResetNorthLabel();
+                return false;
+            }
+        });
+
         mapInitialized = true;
+    }
+
+    private void updateResetNorthLabel() {
+        if (btnResetNorth == null || mapView == null) {
+            return;
+        }
+        float raw = mapView.getMapOrientation();
+        int deg = Math.round(((raw % 360f) + 360f) % 360f);
+        if (deg == 360) {
+            deg = 0;
+        }
+        btnResetNorth.setText("N " + deg + "°");
     }
 
     private void updateActiveSection() {
@@ -642,6 +695,10 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 }
             } else if (id == R.id.drawer_history) {
                 bottomNavigation.setSelectedItemId(R.id.nav_history);
+            } else if (id == R.id.drawer_add_ride) {
+                showRideDialog(null);
+            } else if (id == R.id.drawer_add_expense) {
+                showExpenseDialog(null);
             } else if (id == R.id.drawer_bubble) {
                 toggleFloatingBubble();
             } else if (id == R.id.drawer_wallet) {
@@ -656,6 +713,8 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                 showFeatureSettingsDialog();
             } else if (id == R.id.drawer_updates) {
                 showChangelogDialog(ChangeType.ALL);
+            } else if (sidebarCustomFeatureMap.containsKey(id)) {
+                showCustomFeatureDetailsDialog(sidebarCustomFeatureMap.get(id));
             }
             return true;
         });
@@ -666,6 +725,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         boolean heatmapEnabled = repository.isHeatmapFeatureEnabled();
         boolean shiftEnabled = repository.isShiftTimerFeatureEnabled();
         boolean quickCalcEnabled = repository.isQuickCalcFeatureEnabled();
+        boolean rotationEnabled = repository.isMapRotationEnabled();
 
         btnToggleBubble.setVisibility(bubbleEnabled ? View.VISIBLE : View.GONE);
         if (!bubbleEnabled && FloatingBubbleService.isRunning()) {
@@ -681,12 +741,48 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
 
         btnShiftToggle.setVisibility(shiftEnabled ? View.VISIBLE : View.GONE);
         btnQuickCalc.setVisibility(quickCalcEnabled ? View.VISIBLE : View.GONE);
+        if (btnResetNorth != null) {
+            btnResetNorth.setVisibility(rotationEnabled ? View.VISIBLE : View.GONE);
+        }
+        if (rotationGestureOverlay != null) {
+            rotationGestureOverlay.setEnabled(rotationEnabled);
+        }
 
         if (navigationView != null) {
             navigationView.getMenu().findItem(R.id.drawer_bubble).setVisible(bubbleEnabled);
             navigationView.getMenu().findItem(R.id.drawer_heatmap).setVisible(heatmapEnabled);
             navigationView.getMenu().findItem(R.id.drawer_shift).setVisible(shiftEnabled);
             navigationView.getMenu().findItem(R.id.drawer_quick_calc).setVisible(quickCalcEnabled);
+            refreshSidebarCustomFeatures();
+        }
+    }
+
+    private void refreshSidebarCustomFeatures() {
+        if (navigationView == null) {
+            return;
+        }
+        Menu menu = navigationView.getMenu();
+        menu.removeGroup(CUSTOM_SIDEBAR_GROUP_ID);
+        sidebarCustomFeatureMap.clear();
+
+        List<CustomFeature> features = repository.getCustomFeatures();
+        List<CustomFeature> enabledFeatures = new ArrayList<>();
+        for (CustomFeature feature : features) {
+            if (feature.isEnabled()) {
+                enabledFeatures.add(feature);
+            }
+        }
+        if (enabledFeatures.isEmpty()) {
+            return;
+        }
+
+        SubMenu customSub = menu.addSubMenu(CUSTOM_SIDEBAR_GROUP_ID, Menu.NONE, 100, "Future / Custom Features");
+        for (int i = 0; i < enabledFeatures.size(); i++) {
+            CustomFeature feature = enabledFeatures.get(i);
+            int itemId = CUSTOM_SIDEBAR_BASE_ID + i;
+            MenuItem added = customSub.add(CUSTOM_SIDEBAR_GROUP_ID, itemId, i, feature.getTitle());
+            added.setIcon(R.drawable.ic_updates);
+            sidebarCustomFeatureMap.put(itemId, feature);
         }
     }
 
@@ -853,9 +949,14 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
             mapView.getOverlays().add(marker);
         }
 
+        if (rotationGestureOverlay != null) {
+            rotationGestureOverlay.setEnabled(repository.isMapRotationEnabled());
+            mapView.getOverlays().add(rotationGestureOverlay);
+        }
         if (myLocationOverlay != null) {
             mapView.getOverlays().add(myLocationOverlay);
         }
+        updateResetNorthLabel();
         mapView.invalidate();
         hotspotCardAdapter.submitData(visibleZones, getBestCurrentLocation());
     }
@@ -1526,6 +1627,7 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_feature_settings, null);
         SwitchMaterial switchBubble = dialogView.findViewById(R.id.switchFeatBubble);
         SwitchMaterial switchHeatmap = dialogView.findViewById(R.id.switchFeatHeatmap);
+        SwitchMaterial switchMapRotation = dialogView.findViewById(R.id.switchFeatMapRotation);
         SwitchMaterial switchAutoTag = dialogView.findViewById(R.id.switchFeatAutoTag);
         SwitchMaterial switchWallet = dialogView.findViewById(R.id.switchFeatWallet);
         SwitchMaterial switchShift = dialogView.findViewById(R.id.switchFeatShift);
@@ -1535,8 +1637,12 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         TextInputEditText quickFuelInput = dialogView.findViewById(R.id.inputQuickFuelAmount);
         TextInputEditText defaultFareInput = dialogView.findViewById(R.id.inputDefaultBubbleFare);
 
+        LinearLayout customContainer = dialogView.findViewById(R.id.customFeaturesListContainer);
+        TextView emptyCustomText = dialogView.findViewById(R.id.emptyCustomFeaturesText);
+
         switchBubble.setChecked(repository.isBubbleFeatureEnabled());
         switchHeatmap.setChecked(repository.isHeatmapFeatureEnabled());
+        switchMapRotation.setChecked(repository.isMapRotationEnabled());
         switchAutoTag.setChecked(repository.isAutoTagHeatmapEnabled());
         switchWallet.setChecked(repository.isWalletEnabled());
         switchShift.setChecked(repository.isShiftTimerFeatureEnabled());
@@ -1546,13 +1652,23 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
         quickFuelInput.setText(String.format(Locale.US, "%.0f", repository.getQuickFuelAmount()));
         defaultFareInput.setText(String.valueOf(repository.getDefaultBubbleFare()));
 
+        Runnable renderCustomRows = () -> renderCustomFeatureRows(customContainer, emptyCustomText);
+        renderCustomRows.run();
+
+        dialogView.findViewById(R.id.btnAddFutureFeature).setOnClickListener(v ->
+                showAddOrEditCustomFeatureDialog(null, () -> {
+                    renderCustomRows.run();
+                    refreshSidebarCustomFeatures();
+                }));
+
         new MaterialAlertDialogBuilder(this)
-                .setTitle("Feature Options & Settings")
+                .setTitle("Feature Options & Future Features")
                 .setView(dialogView)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save Options", (d, w) -> {
                     repository.setBubbleFeatureEnabled(switchBubble.isChecked());
                     repository.setHeatmapFeatureEnabled(switchHeatmap.isChecked());
+                    repository.setMapRotationEnabled(switchMapRotation.isChecked());
                     repository.setAutoTagHeatmapEnabled(switchAutoTag.isChecked());
                     repository.setWalletEnabled(switchWallet.isChecked());
                     repository.setShiftTimerFeatureEnabled(switchShift.isChecked());
@@ -1568,6 +1684,148 @@ public class MainActivity extends AppCompatActivity implements ActivityAdapter.E
                     refreshUi();
                     Toast.makeText(this, "Feature settings saved", Toast.LENGTH_SHORT).show();
                 })
+                .show();
+    }
+
+    private void renderCustomFeatureRows(LinearLayout container, TextView emptyText) {
+        container.removeAllViews();
+        List<CustomFeature> features = repository.getCustomFeatures();
+        emptyText.setVisibility(features.isEmpty() ? View.VISIBLE : View.GONE);
+
+        for (CustomFeature feature : features) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, 8, 0, 8);
+
+            LinearLayout textCol = new LinearLayout(this);
+            textCol.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams colParams = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            textCol.setLayoutParams(colParams);
+
+            TextView titleView = new TextView(this);
+            titleView.setText(feature.getTitle() + (feature.isEnabled() ? "" : " (Off)"));
+            titleView.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+            titleView.setTextSize(13f);
+            textCol.addView(titleView);
+
+            String sub = feature.getValueNote().isEmpty()
+                    ? feature.getDescription()
+                    : feature.getValueNote();
+            if (!sub.isEmpty()) {
+                TextView subView = new TextView(this);
+                subView.setText(sub);
+                subView.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                subView.setTextSize(11f);
+                textCol.addView(subView);
+            }
+
+            SwitchMaterial toggle = new SwitchMaterial(this);
+            toggle.setChecked(feature.isEnabled());
+            toggle.setOnCheckedChangeListener((btn, checked) -> {
+                repository.updateCustomFeature(new CustomFeature(
+                        feature.getId(),
+                        feature.getTitle(),
+                        feature.getDescription(),
+                        feature.getValueNote(),
+                        checked
+                ));
+                refreshSidebarCustomFeatures();
+                renderCustomFeatureRows(container, emptyText);
+            });
+
+            MaterialButton delBtn = new MaterialButton(
+                    this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            delBtn.setText("✕");
+            delBtn.setTextSize(11f);
+            delBtn.setMinWidth(0);
+            delBtn.setMinimumWidth(0);
+            delBtn.setOnClickListener(v -> {
+                repository.deleteCustomFeature(feature.getId());
+                refreshSidebarCustomFeatures();
+                renderCustomFeatureRows(container, emptyText);
+            });
+
+            row.setOnClickListener(v -> showAddOrEditCustomFeatureDialog(feature, () -> {
+                refreshSidebarCustomFeatures();
+                renderCustomFeatureRows(container, emptyText);
+            }));
+
+            row.addView(textCol);
+            row.addView(toggle);
+            row.addView(delBtn);
+            container.addView(row);
+        }
+    }
+
+    private void showAddOrEditCustomFeatureDialog(
+            @Nullable CustomFeature existing,
+            @Nullable Runnable onSaved
+    ) {
+        boolean isEdit = existing != null;
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_add_custom_feature, null);
+        TextInputEditText titleInput = view.findViewById(R.id.inputCustomFeatureTitle);
+        TextInputEditText descInput = view.findViewById(R.id.inputCustomFeatureDesc);
+        TextInputEditText valueInput = view.findViewById(R.id.inputCustomFeatureValue);
+
+        if (isEdit) {
+            titleInput.setText(existing.getTitle());
+            descInput.setText(existing.getDescription());
+            valueInput.setText(existing.getValueNote());
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(isEdit ? "Edit Custom Feature" : "Add Future Feature")
+                .setView(view)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(isEdit ? "Update" : "Add to Sidebar", (d, w) -> {
+                    String title = titleInput.getText() == null ? "" : titleInput.getText().toString().trim();
+                    if (title.isEmpty()) {
+                        Toast.makeText(this, "Enter a feature name", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String desc = descInput.getText() == null ? "" : descInput.getText().toString().trim();
+                    String val = valueInput.getText() == null ? "" : valueInput.getText().toString().trim();
+                    if (isEdit) {
+                        repository.updateCustomFeature(new CustomFeature(
+                                existing.getId(), title, desc, val, existing.isEnabled()));
+                    } else {
+                        repository.addCustomFeature(new CustomFeature(
+                                UUID.randomUUID().toString(), title, desc, val, true));
+                    }
+                    refreshUi();
+                    if (onSaved != null) {
+                        onSaved.run();
+                    }
+                    Toast.makeText(this, "Saved \"" + title + "\" to sidebar", Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private void showCustomFeatureDetailsDialog(@Nullable CustomFeature feature) {
+        if (feature == null) {
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        if (!feature.getDescription().isEmpty()) {
+            msg.append(feature.getDescription());
+        } else {
+            msg.append("Custom rider feature added in Settings.");
+        }
+        if (!feature.getValueNote().isEmpty()) {
+            msg.append("\n\nNote / Target: ").append(feature.getValueNote());
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(feature.getTitle())
+                .setMessage(msg.toString())
+                .setNeutralButton("Edit", (d, w) -> showAddOrEditCustomFeatureDialog(feature, null))
+                .setNegativeButton("Remove", (d, w) -> {
+                    repository.deleteCustomFeature(feature.getId());
+                    refreshUi();
+                    Toast.makeText(this, "Removed \"" + feature.getTitle() + "\"", Toast.LENGTH_SHORT).show();
+                })
+                .setPositiveButton("Close", null)
                 .show();
     }
 
